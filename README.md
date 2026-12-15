@@ -18,6 +18,8 @@ multi-source corpora with per-source scoping (`source` filter, `source IN [...]`
 ## Quick start (5 minutes)
 
 Needs Java 24 or newer and a running Meilisearch (default `http://localhost:7700`; set `MEILI_MASTER_KEY` if it uses authentication).
+To skip the build, take `lynx-index-dist.tar.gz` from the [Releases page](https://github.com/Alexk-195/lynx_index_cli/releases) and
+follow its `INSTALL.md` (launcher `lynx-index.sh` instead of `./run.sh run`).
 
 ```bash
 # 1. Build the distribution package (dist/ with lynx-index.jar and the launcher)

@@ -1,6 +1,6 @@
 # lynx_index — Design Document
 
-> **lynx_index** — successor to the `lynx_index_old` test project. A fast, cheap,
+> **lynx_index** — a fast, cheap,
 > offline search backend that exposes code, books and examples to AI coding
 > agents over an **MCP interface**, so agents can find real examples and
 > assist with coding better.

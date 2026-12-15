@@ -237,7 +237,7 @@ java -jar lynx-index.jar --config myproject.json search "query"
 For more details, see:
 - Meilisearch documentation: https://www.meilisearch.com/docs
 - Model Context Protocol: https://modelcontextprotocol.io/
-- Original project repository: [project-url]
+- Project repository, issues and releases: https://github.com/Alexk-195/lynx_index_cli
 
 ## License & Acknowledgments
 
