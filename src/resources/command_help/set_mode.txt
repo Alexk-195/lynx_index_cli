@@ -1,0 +1,1 @@
+Switches the output mode for the current session. Use 'plain' mode for MCP/agent consumption: it strips ANSI color codes, decorative Unicode characters, and box-drawing borders. Use 'default' to restore the normal decorated output.

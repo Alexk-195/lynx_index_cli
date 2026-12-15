@@ -1,0 +1,9 @@
+Parses the eval files in eval_sets/ (the canonical eval sets, DESIGN.md section 12.1, docs/evaluation.md) into (query -> expected path) pairs, runs each query through search against Meilisearch (source-filtered, top 20) and reports hit-rate@5, @10, @20, MRR and a per-query table. CLI-only: an exclusive-lane operator tool, not exposed over MCP.
+
+Prerequisites: Meilisearch running at the configured host, the corpus indexed (refresh or source_add) and pushed to Meilisearch (index_push).
+
+--eval_file takes one file, a comma-separated list or a directory of *.md eval files (default eval_sets, all committed sets); each file's 'Source project: `name`' header selects its source, --source overrides it. An Expected path cell may list several acceptable files separated by ';' (any hit counts, rank = best).
+
+--repeat N runs every file N times and reports mean [min-max] sd. --keywords false ignores the optional Keywords column (the query text is then the Meilisearch query).
+
+--json emits machine-readable output suitable for CI or diff-based regression tracking.

@@ -1,0 +1,18 @@
+Jackson JSON libraries (folder renamed from external/mcp-sdk to external/jackson in ticket 2981)
+
+artifact : com.fasterxml.jackson.core:jackson-annotations:2.19.2, jackson-core:2.19.2, jackson-databind:2.19.2
+files    : jackson-annotations-2.19.2.jar (79309 bytes), jackson-core-2.19.2.jar (591418 bytes), jackson-databind-2.19.2.jar (1679351 bytes)
+url      : https://repo1.maven.org/maven2/com/fasterxml/jackson/core/<artifact>/2.19.2/<artifact>-2.19.2.jar
+sha1     : annotations 0c5381f11988ae3d424b197a26087d86067b6d7d, core 50f3b4bd59b9ff51a0ed493e7b5abaf5c39709bf, databind 46509399d28f57ca32c6bb4b0d4e10e8f062051e (match Maven Central .sha1)
+sha256   : annotations e516743a316dcf83c572ffc9cb6e8c5e8c134880c8c5155b02f7b34e9c5dc3cf
+           core        aa77eaf29293a868c47372194f7c5287d77d9370b04ea25d3fffc1e4904b5880
+           databind    0a1bd4e9b0d670e632d40ee8c625ad376233502f03c2f5889baea95d025b47a7
+licence  : Apache-2.0, see LICENSE.txt (identical in all three jars and at the repository tags jackson-*-2.19.2)
+notices  : jackson-annotations-NOTICE.txt, jackson-core-NOTICE.txt, jackson-databind-NOTICE.txt are the META-INF/NOTICE of each jar.
+           Apache-2.0 section 4(d): all of them must be shipped; the three jars carry the same file name, so run.sh package
+           copies each one to META-INF/third-party/jackson-<part>-NOTICE.txt before the merge (ticket 2900).
+           jackson-core also bundles FastDoubleParser (MIT), fast_float (MIT), fast_double_parser (Boost-1.0, named "BSL License" in its NOTICE),
+           bigint (BSD-2-Clause): jackson-core-FastDoubleParser-NOTICE.txt, jackson-core-thirdparty-LICENSE.txt. The jar's own
+           META-INF/FastDoubleParser-LICENSE is a copy of the Apache-2.0 text, so the MIT text from
+           https://github.com/wrandelshofer/FastDoubleParser/blob/522be16e145f43308c43b23094e31d5efcaa580e/LICENSE is vendored as FastDoubleParser-LICENSE-MIT.txt.
+project  : https://github.com/FasterXML/jackson

@@ -1,0 +1,109 @@
+//@file_purpose Definition file for JTL for LynxIndexConfiguration class
+// Execute "./run.sh generate" to regenerate the class
+//
+// Every field here MUST be read by the code. Config that nothing consumes is worse than
+// no config: `write_config` advertises it, users set it, and nothing happens. The
+// embeddings/summarize/spell_embed/search/indexing blocks were removed for exactly that
+// reason — they were inherited from the predecessor project and never wired up here
+// (this system is Meilisearch content-search only; see DESIGN.md). Likewise
+// mcp_http.allowed_commands, which implied an HTTP command allowlist that was never
+// enforced — which tools agents can reach is controlled by mcp_tool(true) in
+// commands/groups/*.def, and that is the only place it is controlled.
+// Every key: name("<default>", "<description>", "<type>") (ticket 3330). Types: int | long with optional range
+// ("int:1", "int:0:65535", "long:0"), bool, string, path, "enum:a|b|c". The JSON file stays flat with string values.
+// The generated class gets the string field <block>_<name>, a typed accessor get_<block>_<name>() that answers the
+// default for a bad value, specs() and validate(). Read keys only through the accessors.
+config
+{
+    _class(LynxIndexConfiguration)
+    _fname(configuration.json)
+
+    database
+    {
+        name("lynx_index.db", "SQLite database file path", "path")
+        debug_commands("False", "True or False", "bool")
+        query_timeout_seconds("5", "Wall-time bound in seconds of one search_by_element, outline or read_element lookup in the database; when it is hit the lookup stops with a message naming this key. Raise it for very large element tables. reports keep their own fixed bound", "int:1")
+    }
+
+    db_gate
+    {
+        write_chunk_rows("500", "Files/rows per write chunk of batched exclusive commands (source_remove): each chunk is one short DB transaction, and MCP reads waiting for the DB run between chunks", "long:1:100000")
+        writer_wait_warn_ms("5000", "Log a warning when a write chunk has waited this many ms for readers (readers have priority, a writer never preempts them); 0 = never warn", "long:0")
+        write_hold_warn_ms("2000", "Log a warning when one write chunk held the DB this many ms (all MCP reads waited for it); 0 = never warn", "long:0")
+    }
+
+    output
+    {
+        max_width_plain(500, "Max characters per value/line in plain mode output", "int:1")
+    }
+
+    meili
+    {
+        host("http://localhost:7700", "Meilisearch host URL (default: http://localhost:7700)", "string")
+        master_key_env_name("MEILI_MASTER_KEY", "Env var name holding the Meilisearch master key; set to None to run without auth", "string")
+        index_name("lynx_index", "Meilisearch index name", "string")
+        batch_size("1000", "Number of documents per batch push to Meilisearch", "int:1")
+        task_timeout_minutes("240", "Max minutes to wait for one Meilisearch task (settings change, compaction, bulk push) before giving up; raise it for very large indexes", "int:1")
+    }
+
+    mcp_http
+    {
+        enabled("False", "Set to True to enable the HTTP MCP server", "bool")
+        bind_address("127.0.0.1", "Address to bind the HTTP MCP server", "string")
+        port("8765", "Port for the HTTP MCP server", "int:0:65535")
+        auth_token("None", "Bearer token for auth; None = no auth required", "string")
+        max_pending_requests("16", "Max queued+in-flight requests before load-shedding (0 = unlimited)", "int:0")
+        max_body_bytes("1048576", "Max size in bytes of one HTTP MCP request body; larger bodies are answered with HTTP 413 (0 = unlimited)", "long:0")
+        grep_max_seconds("60", "Wall-time bound in seconds of one grep call over MCP; when it is hit the partial result is returned with a one-line notice (0 = unbounded). The CLI grep is never bounded", "long:0")
+        skills_ttl_ms("3600000", "Cache hint (ttlMs) in milliseconds the MCP server sends with skills/list, skills/get, resources/* and server/discover (MCP Skills extension); the served files change only with a new build", "long:0")
+    }
+
+    grep_index
+    {
+        warmup("True", "Read the grep trigram index files once in the background after the server or the TUI starts (and after a refresh wrote new segments) so the first grep does not wait for a cold disk; the corpus files are not read. False = no warm-up", "bool")
+    }
+
+    tui
+    {
+        keys("", "Key overrides for the terminal UI: action=Key[,Key...] separated by ';', e.g. help=F1,Alt+1;exit=F10,Alt+0. Actions: help search sources mcp_log tasks menu exit. Keys: F1-F12, Alt+<char>, Ctrl+<letter>, Esc. Empty = defaults", "string")
+        key_timeout_ms("50", "Milliseconds the terminal UI waits after Esc for the rest of a key sequence (Esc then a digit within this time = Alt+digit)", "long:1")
+        double_esc_ms("400", "Milliseconds within which a second Esc clears the prompt line of the terminal UI (a single Esc does not edit)", "long:1")
+        mouse("True", "Set to False to start the terminal UI without mouse tracking (keeps normal terminal text selection)", "bool")
+    }
+
+    history
+    {
+        file("lynx_index_history", "Prompt input history file (Up/Down, Ctrl+R), kept across sessions with mode 0600; a relative path is resolved against the directory of the database file; None = do not persist", "path")
+        size("1000", "Max number of prompt history entries kept", "int:1")
+    }
+
+    auto_refresh
+    {
+        enabled("False", "Set to True to run the background auto-refresh scheduler in this process", "bool")
+    }
+
+    git
+    {
+        checkout_dir("", "Base folder for repositories cloned by source_add_git (one subfolder per source); empty = a 'repos' folder next to the database file; a relative path is resolved against the directory of the database file. Overridden per call by source_add_git --dir", "path")
+    }
+
+    element
+    {
+        parse_timeout_ms("5000", "Wall-time budget in ms for parsing and extracting the elements of ONE file; a file that exceeds it is recorded as a parse error 'parse timed out after N ms' and the refresh continues (0 = no deadline). The slowest real source file takes about 150 ms", "long:0")
+        max_file_kb("512", "Files larger than this many KB are not parsed for elements (recorded as parse error 'file too large for element parsing'; 0 = no limit). Equal to the default per-source --max_file_kb of refresh, so nothing is skipped by default; a source refreshed with a larger --max_file_kb raises the parse exposure unless this is lowered", "long:0")
+        parse_mode("process", "Where elements are parsed: 'process' (default) runs the native Tree-sitter parse in a long-lived child JVM worker, so a native crash or a hang costs one file (recorded as parse error) and never the server; 'inprocess' parses inside the server JVM (a native crash then ends the server; the crash marker still prevents a crash loop). The worker costs about 0.12 s once per refresh and 6 to 10 percent per file", "enum:process|inprocess")
+        worker_timeout_ms("10000", "Hard per-file deadline of the parse worker in ms: a worker that has not replied by then is killed and respawned and the file is recorded as 'parser timed out' (0 = none). Should be larger than parse_timeout_ms, which is the cooperative deadline inside the worker", "long:0")
+        worker_max_crashes("5", "Crash storm guard: after this many worker deaths (crash or kill) in one refresh, element indexing stops for the rest of that refresh and is logged; the skipped files are retried by the next refresh (0 = no limit)", "int:0")
+        worker_xmx_mb("512", "Heap cap (-Xmx, in MB) of the parse worker JVM, so a pathological file cannot starve the server", "int:1")
+        max_line_bytes("20000", "Files with a line longer than this many bytes are not parsed for elements (recorded as parse error 'line too long'; 0 = no limit). Catches minified and generated one-liners; the longest line in real corpora is about 1300 bytes", "long:0")
+    }
+
+    log
+    {
+        enabled("True", "Set to False to disable logging to a file (console output on stderr is unaffected)", "bool")
+        file("lynx_index.log", "Log file path; a relative path is resolved against the directory of the database file", "path")
+        level("INFO", "Log level: SEVERE, WARNING, INFO, CONFIG, FINE, FINER, FINEST or OFF", "enum:SEVERE|WARNING|INFO|CONFIG|FINE|FINER|FINEST|OFF")
+        max_bytes("5000000", "Max size in bytes of one log file before it is rotated", "int:1")
+        max_files("5", "Number of rotated log files kept", "int:1")
+    }
+}

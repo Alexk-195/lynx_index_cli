@@ -1,0 +1,15 @@
+# id<TAB>flags<TAB>pattern ; solid_works copy of the production DB (74k files, 615 MB, mostly .txt API docs)
+s_rx_rare	-	InsertBomTable4
+s_cnt_rare	count	InsertBomTable4
+s_rx_mid	-	SelectByID2
+s_cnt_mid	count	SelectByID2
+s_rx_nohit	-	zzqx_nosuch_ident
+s_fx_nohit	fixed	zzqx_nosuch_ident
+s_rx_common	-	IModelDocExtension
+s_cnt_common	count	IModelDocExtension
+s_ic_rare	ic	insertbomtable4
+s_cnt_ic	ic,count	selectbyid2
+s_rx_lit	-	Get\w+Count\(
+s_rx_nolit	-	[A-Z]{5}[0-9]{3}
+s_rx_alt	-	InsertBomTable4|InsertBomTable3
+s_word	fixed,count	the

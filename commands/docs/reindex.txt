@@ -1,0 +1,4 @@
+Reads chunk rows from SQLite (optionally filtered to one source/project) and pushes them to Meilisearch as search documents. The Meilisearch index is created and configured with the §5 schema on first run.
+To reflect file deletions, all existing Meilisearch documents for the affected source(s) are deleted before the new set is pushed. No stale docs remain for paths that have been removed from SQLite.
+Requires Meilisearch to be reachable at the configured host (default: http://localhost:7700). The master key is read from the env var named in meili_master_key_env_name.
+After the push, when all sources were reindexed (or the pushed documents are more than 10% of the index), the Meilisearch index is compacted and the size before and after is printed (see the {{compact}} command). A failed compaction is only a warning.

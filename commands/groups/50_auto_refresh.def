@@ -1,0 +1,65 @@
+// @file_purpose Command group "Auto-refresh": JTL definitions of its commands (see commands/README.md for the format)
+// @keywords auto_refresh_add auto_refresh_list auto_refresh_set auto_refresh_trigger auto_refresh_remove schedule interval cron due_in update_type
+// The merge step of ./run.sh generate concatenates all commands/groups/*.def (sorted by file name) into build/generated/commands.def.
+
+group(auto_refresh, "Auto-refresh")
+{
+    command(auto_refresh_add)
+    {
+        lane(exclusive)
+        class(AutoRefreshAddCommand)
+        public_name(auto_refresh_add)
+        description("Add a background auto-refresh schedule row for a source (or one of its subfolders)")
+        keywords("auto_refresh add schedule interval cron folder background operator")
+        param(source, string, true, "", "Name of an existing source/project to schedule")
+        param(folder, string, false, "", "Subfolder of the source root to scope this schedule row to (relative path; omit for the whole source)")
+        param(interval, integer, false, "", "Seconds between auto-refreshes for this row; must be >= 60. Exactly one of interval and cron is required")
+        param(cron, string, false, "", "5-field cron expression (local time), e.g. \"0 1/6 * * *\"; or @hourly/@daily/@weekly/@monthly/@yearly. Exactly one of interval and cron is required")
+        param(update_type, string, false, "", "Update action before each refresh: 'git' = git pull --ff-only in the source root (omit for none)")
+    }
+
+    command(auto_refresh_list)
+    {
+        lane(read)
+        class(AutoRefreshListCommand)
+        public_name(auto_refresh_list)
+        description("List auto-refresh schedule rows: id, source, folder, schedule (interval or cron), enabled, update type, last run, last status, due in, live progress")
+        keywords("auto_refresh list schedule cron next rows status due enabled operator")
+        param(source, string, false, "", "Limit the listing to schedule rows for this source/project")
+    }
+
+    command(auto_refresh_remove)
+    {
+        lane(exclusive)
+        class(AutoRefreshRemoveCommand)
+        public_name(auto_refresh_remove)
+        description("Remove an auto-refresh schedule row by id")
+        keywords("auto_refresh remove delete schedule row id operator")
+        param(id, integer, true, "", "id of the schedule row to remove (see {{auto_refresh_list}})")
+    }
+
+    command(auto_refresh_trigger)
+    {
+        lane(exclusive)
+        class(AutoRefreshTriggerCommand)
+        public_name(auto_refresh_trigger)
+        description("Set an auto-refresh row's due_in to 0 so the scheduler runs it on its next tick")
+        keywords("auto_refresh trigger run now immediately refresh schedule row id operator")
+        param(id, integer, true, "", "id of the schedule row to trigger (see {{auto_refresh_list}})")
+    }
+
+    command(auto_refresh_set)
+    {
+        lane(exclusive)
+        class(AutoRefreshSetCommand)
+        public_name(auto_refresh_set)
+        description("Change options of an existing auto-refresh schedule row by id: interval, cron, folder, enabled, update_type")
+        keywords("auto_refresh set update change enable disable interval cron folder update_type git schedule row id operator")
+        param(id, integer, true, "", "id of the schedule row to change (see {{auto_refresh_list}})")
+        param(interval, integer, false, "", "New seconds between auto-refreshes; must be >= 60 (switches the row to interval mode)")
+        param(cron, string, false, "", "New 5-field cron expression, e.g. \"0 1/6 * * *\" (switches the row to cron mode)")
+        param(folder, string, false, "", "New subfolder of the source root (relative path; empty or '.' = whole source)")
+        param(enabled, boolean, false, "", "true to enable or false to disable the row")
+        param(update_type, string, false, "", "Update action before refresh: 'git' (git pull --ff-only in the source root) or empty for none")
+    }
+}

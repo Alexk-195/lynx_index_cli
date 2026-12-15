@@ -1,0 +1,79 @@
+// @file_purpose Project definition for code generation using JTL (config, commands, registrar, public names, overview); the command defs are the merged build/generated/commands.def made by ./run.sh generate from commands/groups/*.def
+lynx_index
+{
+    configs
+    {
+        folder("configs")
+        template("configs.jtl")
+        defs
+        {
+            def("config.def")
+        }
+    }
+    commands
+    {
+        folder("commands")
+        template("commands.jtl")
+        defs
+        {
+            def("../build/generated/commands.def")
+        }
+    }
+    commands_registrar
+    {
+        folder("commands")
+        template("commands_registrar.jtl")
+        defs
+        {
+            def("../build/generated/commands.def")
+        }
+    }
+    mcp_tools
+    {
+        folder("commands")
+        template("mcp_tools.jtl")
+        defs
+        {
+            def("../build/generated/commands.def")
+        }
+    }
+    // Ticket 3052: PN runs before every doc/text template (later steps put those after this entry).
+    public_names
+    {
+        folder("commands")
+        template("public_names.jtl")
+        defs
+        {
+            def("../build/generated/commands.def")
+        }
+    }
+    mcp_tools_overview
+    {
+        folder("commands")
+        template("mcp_tools_overview.jtl")
+        defs
+        {
+            def("../build/generated/commands.def")
+        }
+    }
+    // Markdown twin of the LaTeX overview: uses OverviewUtil of mcp_tools_overview, so it must stay after it.
+    mcp_tools_overview_md
+    {
+        folder("commands")
+        template("mcp_tools_overview_md.jtl")
+        defs
+        {
+            def("../build/generated/commands.def")
+        }
+    }
+    // Ticket 3058: LAST entry: Markdown docs from the templates docs/src/<path>.md.tmpl (target: the same path without .tmpl), {{entity}} resolved.
+    text_docs
+    {
+        folder("commands")
+        template("text_docs.jtl")
+        defs
+        {
+            def("../build/generated/commands.def")
+        }
+    }
+}

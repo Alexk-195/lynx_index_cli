@@ -1,0 +1,7 @@
+CLI-only, operator command: not exposed over MCP.
+
+Prints one line per auto_refresh row: id, source name, folder (or '<root>' for the whole source), SCHEDULE ('every 3600s' or 'cron 0 1/6 * * *'), enabled/disabled, last run time (ISO 8601, or 'never'), last status ('ok', 'error: ...', 'folder_missing', or '-' if the row has never run), and 'due in' — how long until the row is next eligible to run, computed from the row's next_run_at against the current time (or 'now' if already due), plus NEXT, the next run as local wall-clock time. A non-'ok' last status is marked so it stands out in plain-text output.
+
+PROGRESS shows a background run of the row that is in flight right now: 'queued' while it waits for the runner, then the phase with a percentage — e.g. 'scanning (12000 files)', 'reconciling 42% (1234/2900 files)', 'Meilisearch sync 60% (3/5 tasks)' — and how long ago it was last updated; '-' when idle. It is written by the process running the scheduler (the MCP server with --auto-refresh), so it is visible from a separate CLI.
+
+Pass --source to limit the listing to one source's rows.

@@ -1,0 +1,1 @@
+Fixture: golden output of './run.sh help' (cwd = repo root), compared byte-for-byte by test_run_sh.py.

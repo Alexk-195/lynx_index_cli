@@ -1,0 +1,9 @@
+Stores a named report: one SELECT (or WITH ... SELECT) over the two report views v_files (one row per file or folder) and v_elements (one row per structural element). Columns of both views are documented in docs/schema.md, section "Report views". Run it later by id or name with report_run; list reports with report_list.
+
+Validation happens here and again at every run. Allowed: SELECT over v_files and v_elements, joins and subqueries between them, aggregates and window functions, scalar functions such as lower, substr, instr, length, replace, printf, round, coalesce, date and time functions. Rejected with the reason: any other table or view (nodes, elements, chunks, reports, sqlite_master, ...), schema qualifiers (main., temp.), pragma_* and other table-valued functions, PRAGMA, ATTACH, load_extension, INSERT/UPDATE/DELETE/CREATE/DROP, recursive CTEs, a second statement, unknown functions, comments are dropped.
+
+Parameters: write values as named parameters :name in the SQL and declare them with --params, e.g. --params "source,min_size:int" (default type text; int and real are bound as numbers). Values are bound as SQLite parameters, never pasted into the SQL. Every declared parameter must be used and every used one declared.
+
+Limits: SQL at most 8000 characters, description at most 300 characters, at most 10 parameters, at most 200 reports; a run stops after 5 seconds and returns at most 1000 rows. Filter on source and path in the WHERE clause so SQLite uses the indexes.
+
+Example: report_add largest_files --description "Largest files of a source" --sql "SELECT path, size_bytes FROM v_files WHERE source = :source AND type = 'file' ORDER BY size_bytes DESC LIMIT 20" --params source

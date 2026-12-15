@@ -1,0 +1,67 @@
+@<
+// @file_purpose JTL template -- generates CommandRegistrar.java from the merged commands.def.
+// Each command in the group files is registered sorted by hotword. Commands with a debug()
+// child are wrapped in an individual "if (includeDebugCommands)" guard. All others are
+// registered unconditionally. Each command is registered with its mandatory lane(read|exclusive)
+// (ticket 1971); a command without a valid lane fails generation.
+JTLEntity root = entity;
+file("src/lynxindex/CommandRegistrar.java");
+disable_backup();
+// allCommands() fails on a command outside a group, on name collisions across public names, internal names and aliases (tickets 2040, 3052), on a bad public_name(<name>) (ticket 3052) and on a bad class(<ClassName>) (ticket 3051).
+List<TemplateUtil.CmdRef> commands = new ArrayList<>(TemplateUtil.allCommands(root));
+commands.sort((a, b) -> { try { return a.cmd.param(0).compareTo(b.cmd.param(0)); } catch (Exception e) { return 0; } });
+List<JTLEntity> groups = new ArrayList<>(root.children);
+@>
+// @file_purpose Registers all CLI commands with the CommandRegistry
+// @keywords registerAllCommands CommandRegistry register commands
+// Generated from commands/groups/*.def and commands/commands_registrar.jtl.
+// To change hotword/description/debug status: edit commands/groups/*.def and regenerate with: ./run.sh generate
+package lynxindex;
+import lynxindex.commands.*;
+
+/**
+ * Centralized registration of all CLI commands. This class is responsible for instantiating
+ * each command and registering it with the CommandRegistry. This keeps the main CLI class
+ * clean and allows for easy modification of available commands.
+ *
+ * Commands marked debug() in the group files are only registered when includeDebugCommands is true.
+ *
+ * Keep commands sorted by hotword; order is controlled by the template (commands_registrar.jtl).
+ */
+public class CommandRegistrar {
+
+    public static void registerAllCommands(CommandRegistry registry, boolean includeDebugCommands) {
+@for (JTLEntity grp : groups) {
+        registry.registerGroup("@[TemplateUtil.escJava(grp.param(0))]@", "@[TemplateUtil.escJava(grp.param(1))]@");
+@}
+@for (TemplateUtil.CmdRef ref : commands) {
+@< {
+JTLEntity cmd = ref.cmd;
+String hotword   = cmd.param(0);
+String className = TemplateUtil.classNameOf(cmd);
+boolean isDebug  = cmd.hasChild("debug");
+// Ticket 1971: lane(read|exclusive) is mandatory -- no implicit default.
+if (!cmd.hasChild("lane")) {
+    error("In command(" + hotword + "): missing lane(read|exclusive).");
+}
+String laneDef = cmd.child("lane").param(0);
+String lane;
+if ("read".equals(laneDef)) {
+    lane = "CommandLane.READ";
+} else if ("exclusive".equals(laneDef)) {
+    lane = "CommandLane.EXCLUSIVE";
+} else {
+    error("In command(" + hotword + "): lane must be read or exclusive, got '" + laneDef + "'.");
+    lane = "";
+}
+@>
+@if (isDebug) {
+        if (includeDebugCommands) registry.register(new @[className]@(), @[lane]@);
+@} else {
+        registry.register(new @[className]@(), @[lane]@);
+@}
+@< }
+@>
+@}
+    }
+}

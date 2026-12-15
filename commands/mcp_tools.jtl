@@ -1,0 +1,259 @@
+@<
+// @file_purpose JTL template -- generates McpToolRegistrar.java from the merged commands.def.
+// Emits tool JSON schemas + dispatch for every command marked mcp_tool(true).
+// mcp_array_params(source) on a command marks which params accept string|array in MCP.
+JTLEntity root = entity;
+file("src/lynxindex/McpToolRegistrar.java");
+disable_backup();
+List<JTLEntity> mcpCommands = new ArrayList<>();
+for (TemplateUtil.CmdRef ref : TemplateUtil.allCommands(root)) {
+    JTLEntity cmd = ref.cmd;
+    if (cmd.hasChild("mcp_tool") && "true".equals(cmd.child("mcp_tool").param(0))) {
+        mcpCommands.add(cmd);
+    }
+}
+@>
+// @file_purpose Generated MCP tool registry: JSON schemas + dispatch for all mcp_tool(true) commands.
+// @keywords inputSchema buildTools extractPositional extractFlags properties dispatch MCP
+// Generated from commands/groups/*.def and commands/mcp_tools.jtl.
+// Do not edit manually — regenerate with: ./run.sh generate
+package lynxindex;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ArrayNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+
+import java.util.LinkedHashMap;
+import java.util.Map;
+
+import static lynxindex.McpToolSupport.*;
+
+/**
+ * Generated MCP tool registry. The tool list, JSON input schemas, and dispatch switch are
+ * derived from {@code commands/groups/*.def} — never edit this file directly.
+ * Regenerate with {@code ./run.sh generate}.
+ */
+public class McpToolRegistrar {
+
+    private McpToolRegistrar() {}
+
+    // =========================================================================
+    // Tool list
+    // =========================================================================
+
+    static ArrayNode buildTools(ObjectMapper mapper) {
+        ArrayNode tools = mapper.createArrayNode();
+@for (JTLEntity cmd : mcpCommands) {
+@< {
+String hotword = TemplateUtil.publicNameOf(cmd);   // tool name = PUBLIC name (ticket 3052)
+List<String> sigParts = new ArrayList<>();
+for (JTLEntity c : cmd.children) {
+    if ("first_argument".equals(c.name) || "param".equals(c.name)) {
+        sigParts.add(c.param(0) + ("true".equals(c.param(2)) ? "" : "?"));
+    }
+}
+String sig = hotword + "(" + String.join(", ", sigParts) + ")";
+String tail = cmd.hasChild("mcp_description") ? cmd.child("mcp_description").param(0) : (cmd.hasChild("description") ? cmd.child("description").param(0) : "");
+String description = TemplateUtil.escJava(sig + " " + tail);
+JTLEntity firstArg = null;
+for (JTLEntity c : cmd.children) {
+    if ("first_argument".equals(c.name)) { firstArg = c; break; }
+}
+List<String> reqNames = new ArrayList<>();
+if (firstArg != null && "true".equals(firstArg.param(2))) reqNames.add(firstArg.param(0));
+for (JTLEntity c : cmd.children) {
+    if ("param".equals(c.name) && "true".equals(c.param(2))) reqNames.add(c.param(0));
+}
+StringBuilder reqChain = new StringBuilder("mapper.createArrayNode()");
+for (String r : reqNames) reqChain.append(".add(\"").append(r).append("\")");
+String reqExpr = reqNames.isEmpty() ? "null" : reqChain.toString();
+boolean hasFa = firstArg != null;
+@>
+        // -- @[hotword]@ --
+        {
+            ObjectNode props = mapper.createObjectNode();
+@if (hasFa) {
+@< {
+String fan = firstArg.param(0);
+String fat = firstArg.param(1);
+String fdsc = TemplateUtil.escJava(firstArg.param(4));
+boolean fIsArray = cmd.hasChild("mcp_array_params") && cmd.child("mcp_array_params").params.contains(fan);
+String fjsonType = "integer".equals(fat) ? "integer" : ("boolean".equals(fat) ? "boolean" : "string");
+@>
+@if (fIsArray) {
+            props.setAll(pSource(mapper, "@[fan]@", "@[fdsc]@"));
+@} else {
+            props.setAll(p(mapper, "@[fan]@", "@[fjsonType]@", "@[fdsc]@"));
+@}
+@< }
+@>
+@}
+@for (JTLEntity prm : cmd.children) {
+@if (prm.name.equals("param")) {
+@< {
+String pan = prm.param(0);
+String pat = prm.param(1);
+String pdsc = TemplateUtil.escJava(prm.param(4));
+boolean pIsArray = cmd.hasChild("mcp_array_params") && cmd.child("mcp_array_params").params.contains(pan);
+String pjsonType = "integer".equals(pat) ? "integer" : ("boolean".equals(pat) ? "boolean" : "string");
+@>
+@if (pIsArray) {
+            props.setAll(pSource(mapper, "@[pan]@", "@[pdsc]@"));
+@} else {
+            props.setAll(p(mapper, "@[pan]@", "@[pjsonType]@", "@[pdsc]@"));
+@}
+@< }
+@>
+@}
+@}
+            tools.add(tool(mapper, "@[hotword]@", "@[description]@",
+                schema(mapper, @[reqExpr]@, props)));
+        }
+@< }
+@>
+@}
+        return tools;
+    }
+
+    // =========================================================================
+    // Tool -> command mapping
+    // =========================================================================
+
+    /**
+     * The INTERNAL command name (the entity name, the key of the lane map) an MCP tool dispatches to, or
+     * {@code null} for an unknown tool. The tool may be given by its public name, its internal name or an
+     * alias. Use with {@link CommandRegistry#laneOf(String)}.
+     */
+    public static String commandOf(String tool) {
+        if (tool == null) return null;
+        return switch (tool) {
+@for (JTLEntity cmd : mcpCommands) {
+@ String hotword = cmd.param(0);   // internal name = the returned key
+@ String labels = TemplateUtil.caseLabels(cmd);
+            case @[labels]@ -> "@[hotword]@";
+@}
+            default -> null;
+        };
+    }
+
+    // =========================================================================
+    // Positional extraction
+    // =========================================================================
+
+    public static String extractPositional(String tool, JsonNode params) {
+        return switch (tool) {
+@for (JTLEntity cmd : mcpCommands) {
+@< {
+String hotword = TemplateUtil.publicNameOf(cmd);   // shown in error texts: public name (ticket 3052)
+String labels = TemplateUtil.caseLabels(cmd);
+JTLEntity firstArg = null;
+for (JTLEntity c : cmd.children) {
+    if ("first_argument".equals(c.name)) { firstArg = c; break; }
+}
+boolean hasFa = firstArg != null;
+boolean faReq = hasFa && "true".equals(firstArg.param(2));
+String fan = hasFa ? firstArg.param(0) : "";
+String fat = hasFa ? firstArg.param(1) : "";
+String intCheck = "integer".equals(fat) ? " || !isInt(n)" : "";
+String extractExpr = "integer".equals(fat) ? "String.valueOf(n.asInt())" : "n.asText()";
+@>
+@if (hasFa) {
+@if (faReq) {
+            case @[labels]@ -> {
+                JsonNode n = params.path("@[fan]@");
+                if (n.isMissingNode() || n.isNull()@[intCheck]@)
+                    throw new IllegalArgumentException(needs("@[hotword]@"));
+                yield @[extractExpr]@;
+            }
+@} else {
+            case @[labels]@ -> {
+                JsonNode n = params.path("@[fan]@");
+                yield (n.isMissingNode() || n.isNull()) ? null : n.asText();
+            }
+@}
+@} else {
+            case @[labels]@ -> null;
+@}
+@< }
+@>
+@}
+            default -> throw new IllegalArgumentException(RemovedTools.unknownMessage("tool", tool));
+        };
+    }
+
+    // =========================================================================
+    // Flag extraction
+    // =========================================================================
+
+    public static Map<String, String> extractFlags(String tool, JsonNode params) {
+        Map<String, String> flags = new LinkedHashMap<>();
+        switch (tool) {
+@for (JTLEntity cmd : mcpCommands) {
+@< {
+String hotword = TemplateUtil.publicNameOf(cmd);   // shown in error texts: public name (ticket 3052)
+String labels = TemplateUtil.caseLabels(cmd);
+@>
+            case @[labels]@ -> {
+@for (JTLEntity prm : cmd.children) {
+@if (prm.name.equals("param")) {
+@< {
+String pan = prm.param(0);
+String pat = prm.param(1);
+boolean preq = "true".equals(prm.param(2));
+boolean pIsArray = cmd.hasChild("mcp_array_params") && cmd.child("mcp_array_params").params.contains(pan);
+String method;
+if (pIsArray) {
+    method = "addOptStrOrArray";
+} else if (preq && "integer".equals(pat)) {
+    method = "reqInt";
+} else if (preq) {
+    method = "reqStr";
+} else if ("integer".equals(pat)) {
+    method = "addOptInt";
+} else {
+    method = "addOptStr";
+}
+String toolArg = method.startsWith("req") ? ", \"" + hotword + "\"" : "";
+@>
+                @[method]@(flags, params, "@[pan]@"@[toolArg]@);
+@< }
+@>
+@}
+@}
+            }
+@< }
+@>
+@}
+            default -> throw new IllegalArgumentException(RemovedTools.unknownMessage("tool", tool));
+        }
+        return flags;
+    }
+
+    /** One template for missing/invalid parameters: tool, required params, full signature, sibling pointer. */
+    static String needs(String tool) {
+        return switch (tool) {
+@for (JTLEntity cmd : mcpCommands) {
+@< {
+String hotword = TemplateUtil.publicNameOf(cmd);   // shown in the needs() text: public name (ticket 3052)
+List<String> sigParts = new ArrayList<>();
+List<String> reqParts = new ArrayList<>();
+for (JTLEntity c : cmd.children) {
+    if ("first_argument".equals(c.name) || "param".equals(c.name)) {
+        boolean r = "true".equals(c.param(2));
+        sigParts.add(c.param(0) + (r ? "" : "?"));
+        if (r) reqParts.add(c.param(0));
+    }
+}
+String labels = TemplateUtil.caseLabels(cmd);
+String sib = cmd.hasChild("mcp_sibling") ? " " + cmd.child("mcp_sibling").param(0) : "";
+String msg = TemplateUtil.escJava(reqParts.isEmpty() ? hotword + " takes no required parameters." + sib : hotword + " needs: " + String.join(", ", reqParts) + ". Usage: " + hotword + "(" + String.join(", ", sigParts) + ")." + sib);
+@>
+            case @[labels]@ -> "@[msg]@";
+@< }
+@>
+@}
+            default -> RemovedTools.unknownMessage("tool", tool);
+        };
+    }
+}

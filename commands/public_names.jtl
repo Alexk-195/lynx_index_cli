@@ -1,0 +1,29 @@
+@<
+// @file_purpose JTL template -- generates PN.java, one String constant per command: identifier = internal entity name, value = public name (public_name(...)).
+// Runs BEFORE any doc/text template (lynx_index.jtlp order); PN stays keyed by the internal name, so Java code and templates do not change on a rename.
+// No header of its own: it uses the TemplateUtil compiled by mcp_tools.jtl (same folder), whose allCommands() checks names and public_name(...).
+JTLEntity root = entity;
+file("src/lynxindex/PN.java");
+disable_backup();
+// Sorted by entity name = field identifier (deterministic, independent of the group order).
+List<TemplateUtil.CmdRef> commands = new ArrayList<>(TemplateUtil.allCommands(root));
+commands.sort((a, b) -> { try { return a.cmd.param(0).compareTo(b.cmd.param(0)); } catch (Exception e) { return 0; } });
+@>
+// @file_purpose Generated public command names: constant = internal entity name, value = public (visible) name; use PN.read_file_lines instead of a string literal.
+// @keywords PN public name command tool name constant internal entity name public_name
+// Generated from commands/groups/*.def and commands/public_names.jtl. Generated, do not edit: change public_name(...) in the def and regenerate with: ./run.sh generate
+package lynxindex;
+
+/**
+ * Public (visible) command names, keyed by the INTERNAL entity name (the {@code command(...)} name in
+ * {@code commands/groups/*.def}). Compile-time constants: {@code "Use " + PN.read_file_lines + "(uid=...)"} is folded
+ * into one literal. A rename changes only the value (the def), never the identifier.
+ */
+public final class PN {
+
+    private PN() {}
+
+@for (TemplateUtil.CmdRef ref : commands) {
+    public static final String @[ref.cmd.param(0)]@ = "@[TemplateUtil.publicNameOf(ref.cmd)]@";
+@}
+}

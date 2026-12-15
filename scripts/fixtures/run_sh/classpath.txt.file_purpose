@@ -1,0 +1,1 @@
+Fixture: golden 'run.sh classpath' entries, one per line, repo root replaced by <ROOT>, compared by test_run_sh.py.

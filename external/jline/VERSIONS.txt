@@ -1,0 +1,9 @@
+JLine 3 terminal library (TUI for lynx_index, ticket 1960/1961)
+
+artifact : org.jline:jline:3.30.17 (single bundle jar: terminal, reader, style, builtins, native)
+file     : jline-3.30.17.jar (1533624 bytes)
+url      : https://repo1.maven.org/maven2/org/jline/jline/3.30.17/jline-3.30.17.jar
+sha1     : 6d7ce5d85ef2cc6823f75157bd73bea0dd2a5e6a (matches Maven Central .sha1)
+sha256   : 32ca18a3b5c742bc8a7b42af61ad9b3320dab525361b793ea9e3cb361e292c1d
+licence  : BSD-3-Clause, see LICENSE.txt (from https://github.com/jline/jline3/blob/jline-3.30.17/LICENSE.txt)
+project  : https://github.com/jline/jline3

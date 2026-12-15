@@ -1,0 +1,3 @@
+Runs a Meilisearch query but returns only counts, never snippets: the total number of matching chunks plus exact breakdowns by source, content type, and file extension. Use it to gauge how broad a query is, or which corpora/filetypes dominate, before spending tokens on full search results.
+
+Accepts the same scoping as search: --source (single, comma-separated, or JSON array), --type (code|docs|book|example), and --ext (e.g. .c). Counts come from Meilisearch facet distributions and are exact (not capped). The query uses the same matching as search (matchingStrategy frequency: chunks with only the rarest query word are matches too), so the numbers equal the facet line of search for the same query and filters.

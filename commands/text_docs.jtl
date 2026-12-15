@@ -1,0 +1,68 @@
+@<
+// @file_purpose JTL template -- generates the Markdown docs from their sources under docs/src/ (templates named <target>.tmpl, e.g. docs/src/README.md.tmpl -> README.md; the same relative path without the .tmpl suffix), replacing {{entity}} by the public name of command(entity).
+// The sources are DATA, not template text: '@', '\', quotes and backticks need no escaping; only {{...}} is reserved (ticket 3053).
+// No header of its own: it uses the TemplateUtil compiled by mcp_tools.jtl (same folder): allCommands, publicNames, resolveNames.
+// SKILL.md: its `version:` front-matter line is replaced by LynxIndexCLI.VERSION (ticket 3058).
+// A template may start with "// @file_purpose ..." / "// @keywords ..." comment lines; they are stripped before rendering (not part of the output).
+// Hand-edit guard: docs/src/.generated.sha256 (git-ignored, survives ./run.sh clean) remembers the SHA-256 of every file as last
+// generated. A target that differs from both its new content and that hash was edited by hand: the generation fails and names the
+// source, so the edit is never overwritten silently. Without a hash (fresh clone) the target is committed, so overwriting loses nothing.
+JTLEntity root = entity;
+java.util.Map<String, String> pubNames = TemplateUtil.publicNames(TemplateUtil.allCommands(root));
+java.nio.file.Path srcRoot = java.nio.file.Paths.get("docs", "src");
+java.nio.file.Path stampFile = srcRoot.resolve(".generated.sha256");
+Properties stamps = new Properties();
+if (java.nio.file.Files.isRegularFile(stampFile)) {
+    try (Reader r = java.nio.file.Files.newBufferedReader(stampFile)) { stamps.load(r); }
+}
+List<java.nio.file.Path> sources = new ArrayList<>();
+try (java.util.stream.Stream<java.nio.file.Path> w = java.nio.file.Files.walk(srcRoot)) {
+    w.filter(p -> java.nio.file.Files.isRegularFile(p) && !p.getFileName().toString().startsWith(".")).sorted().forEach(sources::add);
+}
+java.util.regex.Matcher vm = java.util.regex.Pattern.compile("VERSION = \"([^\"]+)\"").matcher(
+    new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get("src", "lynxindex", "LynxIndexCLI.java")), java.nio.charset.StandardCharsets.UTF_8));
+if (!vm.find()) { error("LynxIndexCLI.VERSION not found in src/lynxindex/LynxIndexCLI.java (the SKILL.md front matter version comes from it)."); }
+String cliVersion = vm.group(1);
+java.security.MessageDigest sha = java.security.MessageDigest.getInstance("SHA-256");
+for (java.nio.file.Path src : sources) {
+    String srcRel = srcRoot.relativize(src).toString();
+    if (!srcRel.endsWith(".md.tmpl")) { error(src + ": every file under docs/src/ must be a doc template named <target>.md.tmpl (dot files are ignored)."); }
+    String rel = srcRel.substring(0, srcRel.length() - ".tmpl".length());   // the generated doc: same relative path without .tmpl
+    String text = new String(java.nio.file.Files.readAllBytes(src), java.nio.charset.StandardCharsets.UTF_8);
+    if (text.isEmpty() || !text.endsWith("\n") || text.indexOf('\r') >= 0) {
+        error(src + ": a doc source must be non-empty, end with a newline and contain no CR (the output is written line by line).");
+    }
+    // Leading "// @..." lines (@file_purpose, @keywords) are the template's own header for context_sources.md: not part of the doc.
+    // Only the lines at the very top are removed; a "//" line in the body (code block) is kept.
+    int bodyStart = 0;
+    while (text.startsWith("// @", bodyStart)) { bodyStart = text.indexOf('\n', bodyStart) + 1; }
+    String body = text.substring(bodyStart);
+    if (body.isEmpty()) { error(src + ": a doc source needs content after its // @ header lines."); }
+    String out = TemplateUtil.resolveNames(pubNames, body, src.toString());
+    if (rel.equals("skills/lynx-search/SKILL.md")) {
+        // Ticket 3058: the served skill names the build it ships with, like run.sh package (which stamps the same line again).
+        out = out.replaceFirst("(?m)^version: .*$", java.util.regex.Matcher.quoteReplacement("version: " + cliVersion));
+    }
+    java.nio.file.Path target = java.nio.file.Paths.get(rel);
+    boolean handEdited = false;
+    if (java.nio.file.Files.isRegularFile(target)) {
+        byte[] cur = java.nio.file.Files.readAllBytes(target);
+        String curHash = HexFormat.of().formatHex(sha.digest(cur));
+        handEdited = stamps.containsKey(rel) && !new String(cur, java.nio.charset.StandardCharsets.UTF_8).equals(out) && !curHash.equals(stamps.getProperty(rel));
+    } else if (target.getParent() != null) {
+        java.nio.file.Files.createDirectories(target.getParent());
+    }
+    if (handEdited) {
+        error(rel + " was changed by hand (it differs from its last generated content). Move the change into " + src
+            + " and run ./run.sh generate again; to discard the change, delete " + rel + " first.");
+    }
+    file(rel);
+    disable_backup();
+    for (String line : out.substring(0, out.length() - 1).split("\n", -1)) {
+        println(line);
+    }
+    stamps.setProperty(rel, HexFormat.of().formatHex(sha.digest(out.getBytes(java.nio.charset.StandardCharsets.UTF_8))));
+}
+close();
+try (Writer wr = java.nio.file.Files.newBufferedWriter(stampFile)) { stamps.store(wr, "ticket 3053: SHA-256 of each file as generated by commands/text_docs.jtl"); }
+@>

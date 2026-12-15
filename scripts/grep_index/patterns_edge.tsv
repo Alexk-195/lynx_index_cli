@@ -1,0 +1,35 @@
+# id<TAB>flags (fixed,ic,count,limit=N,source=,ext=)<TAB>pattern (\n and \r are escapes); identity test set on the synthetic edge corpus
+e_rx_ident	limit=1000	kmalloc_node
+e_fx_ident	fixed,limit=1000	kmalloc_node
+e_ic_ident	ic,limit=1000	kmalloc_node
+e_icfx_ident	fixed,ic,limit=1000	KMALLOC_node
+e_fx_upper	fixed,limit=1000	KMALLOC_NODE
+e_fx_arrow	fixed,limit=1000	->ops->
+e_rx_arrow	limit=1000	ptr->ops->open\(
+e_fx_scope	fixed,limit=1000	CGAL::Kernel
+e_rx_init	limit=1000	__init
+e_fx_umlaut	fixed,limit=1000	Müller
+e_rx_umlaut	limit=1000	Müller
+e_ic_umlaut	ic,limit=1000	müller
+e_icfx_nonascii	fixed,ic,limit=1000	größe
+e_fx_euro	fixed,limit=1000	€
+e_fx_cjk	fixed,limit=1000	漢字
+e_fx_todo	fixed,limit=1000	TODO(security)
+e_rx_todo	limit=1000	TODO\(security\)
+e_ml_lf	fixed,limit=1000	{\n\treturn ptr
+e_ml_crlf	fixed,limit=1000	{\r\n\treturn ptr
+e_ml_export	fixed,limit=1000	0;\n}\nEXPORT_SYMBOL(
+e_fx_cr	fixed,limit=1000	(void)\r
+e_fx_lonecr	fixed,limit=1000	(void);\rstatic
+e_fx_short	fixed,limit=1000	fd
+e_rx_short	limit=1000	ab
+e_rx_nolit	limit=1000	[A-Z]{6}_[A-Z]{4}
+e_rx_alt	limit=1000	kmalloc_node|__init
+e_rx_utf16	limit=1000	foo_init\(void\)
+e_cnt_ident	count	kmalloc_node
+e_cnt_ic	ic,count	kmalloc_node
+e_cnt_init	fixed,count	__init
+e_rx_anchor	limit=1000	^int kmalloc_node
+e_rx_longline	limit=1000	xkmalloc_nodey
+e_fx_nohit	fixed,limit=1000	zzqx_nosuch
+e_ext	fixed,ext=.txt,limit=1000	foo_init

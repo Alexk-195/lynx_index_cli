@@ -1,0 +1,234 @@
+/** @file_purpose mcp_tools.jtl_header: Utility helpers for mcp_tools.jtl.
+ *  Declared here so we can use ordinary Java (multi-statement methods, return, if/else) without
+ *  hitting JTL's _line(N) injection. This file is copied verbatim into the generated Java file. */
+final class TemplateUtil {
+
+    static String escJava(String s) {
+        return s.replace("\\", "\\\\").replace("\"", "\\\"");
+    }
+
+    /** A command of the merged def together with its group (ticket 2040). */
+    static final class CmdRef {
+        final JTLEntity cmd;
+        final String group;
+        final String groupTitle;
+        CmdRef(JTLEntity cmd, String group, String groupTitle) {
+            this.cmd = cmd;
+            this.group = group;
+            this.groupTitle = groupTitle;
+        }
+    }
+
+    /**
+     * All commands of the merged def in group-file order. Fails (exception, which run.sh treats as a
+     * generation failure) on a command outside a group, a group without id/title, a duplicate group id
+     * or a name collision: any public name, internal name (entity name) or alias that equals another one
+     * (case-insensitive, across all groups; only a command's internal name equal to its own public name
+     * is allowed), and on a missing or malformed public_name(...) (ticket 3052) or class(...) (ticket 3051).
+     */
+    static java.util.List<CmdRef> allCommands(JTLEntity root) throws Exception {
+        java.util.List<CmdRef> out = new java.util.ArrayList<>();
+        java.util.Set<String> groupIds = new java.util.HashSet<>();
+        for (JTLEntity g : root.children) {
+            if (g.name.equals("command")) {
+                throw new IllegalStateException("command(" + g.param(0) + ") is outside a group(<id>, \"<Title>\") in commands/groups/*.def.");
+            }
+            if (!g.name.equals("group")) {
+                throw new IllegalStateException("Unexpected entity '" + g.name + "' at top level; only group(<id>, \"<Title>\") is allowed.");
+            }
+            if (g.params.size() < 2) {
+                throw new IllegalStateException("group(" + (g.params.isEmpty() ? "" : g.param(0)) + ") needs an id and a title: group(<id>, \"<Title>\").");
+            }
+            if (!groupIds.add(g.param(0))) {
+                throw new IllegalStateException("Duplicate group id '" + g.param(0) + "'.");
+            }
+            for (JTLEntity c : g.children) {
+                if (!c.name.equals("command")) {
+                    throw new IllegalStateException("Unexpected entity '" + c.name + "' in group(" + g.param(0) + "); only command(...) is allowed.");
+                }
+                out.add(new CmdRef(c, g.param(0), g.param(1)));
+            }
+        }
+        // Ticket 3052: one namespace for internal names (the entity names), public names and aliases,
+        // case-insensitive across all groups. The only allowed overlap: a command's internal name equals
+        // its own public_name (the normal case until a rename).
+        java.util.Map<String, String> names = new java.util.HashMap<>();
+        for (CmdRef r : out) {
+            String hotword = r.cmd.param(0);
+            checkEntityName(hotword);
+            String prev = names.put(hotword.toLowerCase(java.util.Locale.ROOT), "the internal name of command(" + hotword + ")");
+            if (prev != null) {
+                throw new IllegalStateException("Duplicate command name '" + hotword + "'.");
+            }
+        }
+        for (CmdRef r : out) {
+            String hotword = r.cmd.param(0);
+            String pub = publicNameOf(r.cmd);
+            if (pub.equalsIgnoreCase(hotword)) continue;
+            String prev = names.put(pub.toLowerCase(java.util.Locale.ROOT), "the public name of command(" + hotword + ")");
+            if (prev != null) {
+                throw new IllegalStateException("In command(" + hotword + "): public_name(" + pub + ") collides with " + prev + ".");
+            }
+        }
+        for (CmdRef r : out) {
+            for (String alias : aliasesOf(r.cmd)) {
+                String prev = names.put(alias.toLowerCase(java.util.Locale.ROOT), "the alias of command(" + r.cmd.param(0) + ")");
+                if (prev != null) {
+                    throw new IllegalStateException("alias(" + alias + ") of command(" + r.cmd.param(0) + ") collides with " + prev + ".");
+                }
+            }
+        }
+        java.util.Map<String, String> classes = new java.util.HashMap<>();
+        for (CmdRef r : out) {
+            String hotword = r.cmd.param(0);
+            String cls = classNameOf(r.cmd);
+            String prev = classes.put(cls.toLowerCase(java.util.Locale.ROOT), hotword);
+            if (prev != null) {
+                throw new IllegalStateException("In command(" + hotword + "): class(" + cls + ") is already used by command(" + prev + ") (class names must be unique, case-insensitive).");
+            }
+        }
+        resolveTree(publicNames(out), root);   // ticket 3053: {{entity}} in def strings
+        return out;
+    }
+
+    /** Placeholder for a command name in def strings and text sources (ticket 3053): {{entity}} -> public name. */
+    static final java.util.regex.Pattern NAME_REF = java.util.regex.Pattern.compile("\\{\\{([^{}]*)\\}\\}");
+
+    /** Internal entity name -> public name of every command of the merged def. */
+    static java.util.Map<String, String> publicNames(java.util.List<CmdRef> refs) throws Exception {
+        java.util.Map<String, String> m = new java.util.HashMap<>();
+        for (CmdRef r : refs) m.put(r.cmd.param(0), publicNameOf(r.cmd));
+        return m;
+    }
+
+    /**
+     * Replaces every {{entity}} in {@code text} by the public name of command(entity). Fails on an unknown entity
+     * name and on a stray "{{" or "}}" (no escape: the placeholder syntax is reserved in all text sources).
+     */
+    static String resolveNames(java.util.Map<String, String> names, String text, String where) {
+        if (text == null || (text.indexOf("{{") < 0 && text.indexOf("}}") < 0)) return text;
+        java.util.regex.Matcher m = NAME_REF.matcher(text);
+        StringBuilder sb = new StringBuilder();
+        while (m.find()) {
+            String pub = names.get(m.group(1));
+            if (pub == null) {
+                throw new IllegalStateException(where + ": {{" + m.group(1) + "}} names no command(" + m.group(1) + ") (use the internal entity name).");
+            }
+            m.appendReplacement(sb, java.util.regex.Matcher.quoteReplacement(pub));
+        }
+        m.appendTail(sb);
+        String out = sb.toString();
+        if (out.contains("{{") || out.contains("}}")) {
+            throw new IllegalStateException(where + ": stray '{{' or '}}' (only {{<entity>}} is allowed).");
+        }
+        return out;
+    }
+
+    /** "command(search) mcp_sibling" for an entity inside a command, else its fullpath (used in resolver errors). */
+    static String describe(JTLEntity e) throws Exception {
+        for (JTLEntity p = e; p != null; p = p.parent) {
+            if (p.name.equals("command")) return "command(" + p.param(0) + ")" + (p == e ? "" : " " + e.name);
+        }
+        return e.fullpath();
+    }
+
+    /** Resolves {{entity}} in every parameter of the def tree in place (called once by allCommands). */
+    static void resolveTree(java.util.Map<String, String> names, JTLEntity e) throws Exception {
+        for (int i = 0; i < e.params.size(); i++) {
+            e.params.set(i, resolveNames(names, e.params.get(i), "In " + describe(e)));
+        }
+        for (JTLEntity c : e.children) resolveTree(names, c);
+    }
+
+    /**
+     * Java class name of a command from its mandatory class(&lt;Name&gt;) entity (ticket 3051; no longer
+     * derived from the hotword). Fails on a missing or malformed value: it must be exactly one
+     * parameter, a Java identifier of the form [A-Z][A-Za-z0-9]*, end with "Command" and not be
+     * "Command" (the base class).
+     */
+    static String classNameOf(JTLEntity cmd) throws Exception {
+        String hotword = cmd.param(0);
+        if (!cmd.hasChild("class")) {
+            throw new IllegalStateException("In command(" + hotword + "): missing class(<ClassName>) (mandatory since ticket 3051), e.g. class(SearchCommand).");
+        }
+        JTLEntity c = cmd.child("class");
+        if (c.params.size() != 1) {
+            throw new IllegalStateException("In command(" + hotword + "): class(...) needs exactly one parameter, class(<ClassName>).");
+        }
+        String cls = c.param(0);
+        if (!cls.matches("[A-Z][A-Za-z0-9]*")) {
+            throw new IllegalStateException("In command(" + hotword + "): class(" + cls + ") is not a valid class name; use [A-Z][A-Za-z0-9]*.");
+        }
+        if (!cls.endsWith("Command") || cls.equals("Command")) {
+            throw new IllegalStateException("In command(" + hotword + "): class(" + cls + ") must end with 'Command' and not be 'Command' itself (the base class).");
+        }
+        return cls;
+    }
+
+    /**
+     * Public (visible) name of a command from its mandatory public_name(&lt;name&gt;) entity (ticket 3052): what
+     * tools/list, help, completion and usage show. The entity name stays the internal key and works as a
+     * hidden alias. Must be exactly one parameter of the form [a-z][a-z0-9_]*.
+     */
+    static String publicNameOf(JTLEntity cmd) throws Exception {
+        String hotword = cmd.param(0);
+        if (!cmd.hasChild("public_name")) {
+            throw new IllegalStateException("In command(" + hotword + "): missing public_name(<name>) (mandatory since ticket 3052), e.g. public_name(" + hotword + ").");
+        }
+        JTLEntity p = cmd.child("public_name");
+        if (p.params.size() != 1) {
+            throw new IllegalStateException("In command(" + hotword + "): public_name(...) needs exactly one parameter, public_name(<name>).");
+        }
+        String pub = p.param(0);
+        if (!pub.matches("[a-z][a-z0-9_]*")) {
+            throw new IllegalStateException("In command(" + hotword + "): public_name(" + pub + ") is not a valid name; use [a-z][a-z0-9_]*.");
+        }
+        return pub;
+    }
+
+    /** The entity name becomes a field of the generated class PN, so it must be a Java identifier and no keyword. */
+    static void checkEntityName(String entity) {
+        if (!javax.lang.model.SourceVersion.isIdentifier(entity) || javax.lang.model.SourceVersion.isKeyword(entity)) {
+            throw new IllegalStateException("command(" + entity + "): the entity name must be a valid Java identifier and no Java keyword (it is a field of the generated class PN).");
+        }
+    }
+
+    /** Alias names of a command from its optional alias(...) entity; empty when none. */
+    static java.util.List<String> aliasesOf(JTLEntity cmd) {
+        java.util.List<String> aliases = new java.util.ArrayList<>();
+        if (cmd.hasChild("alias")) {
+            aliases.addAll(cmd.child("alias").params);
+        }
+        return aliases;
+    }
+
+    /** Comma separated Java string literals of the aliases, e.g. {@code "find", "locate"}. */
+    static String aliasList(JTLEntity cmd) {
+        StringBuilder sb = new StringBuilder();
+        for (String alias : aliasesOf(cmd)) {
+            if (sb.length() > 0) sb.append(", ");
+            sb.append("\"").append(escJava(alias)).append("\"");
+        }
+        return sb.toString();
+    }
+
+    /**
+     * Java case labels for the switches in McpToolRegistrar: the public name, the internal name (hidden alias,
+     * ticket 3052), then the aliases; deduplicated case-insensitively (a duplicate label does not compile, and
+     * internal == public is the normal case).
+     */
+    static String caseLabels(JTLEntity cmd) throws Exception {
+        java.util.List<String> labels = new java.util.ArrayList<>();
+        labels.add(publicNameOf(cmd));
+        labels.add(cmd.param(0));
+        labels.addAll(aliasesOf(cmd));
+        java.util.Set<String> seen = new java.util.HashSet<>();
+        StringBuilder sb = new StringBuilder();
+        for (String label : labels) {
+            if (!seen.add(label.toLowerCase(java.util.Locale.ROOT))) continue;
+            if (sb.length() > 0) sb.append(", ");
+            sb.append("\"").append(escJava(label)).append("\"");
+        }
+        return sb.toString();
+    }
+}

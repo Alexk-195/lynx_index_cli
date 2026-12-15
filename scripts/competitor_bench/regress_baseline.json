@@ -1,0 +1,45 @@
+{
+ "sets": {
+  "doxygen": {
+   "n": 50,
+   "hit@1": 0.8,
+   "hit@5": 0.98,
+   "mrr": 0.8702,
+   "form": "keywords"
+  },
+  "scifact": {
+   "n": 300,
+   "hit@1": 0.4033,
+   "hit@5": 0.53,
+   "mrr": 0.4654,
+   "form": "question"
+  },
+  "linux": {
+   "n": 50,
+   "hit@1": 0.74,
+   "hit@5": 0.98,
+   "mrr": 0.836,
+   "form": "keywords"
+  },
+  "cgal": {
+   "n": 50,
+   "hit@1": 0.7,
+   "hit@5": 0.92,
+   "mrr": 0.7897,
+   "form": "keywords"
+  }
+ },
+ "date": "2026-11-30",
+ "lynx_version": "9.5.0",
+ "margins": {
+  "hit@1": 0.04,
+  "mrr": 0.03
+ },
+ "note": "Scratch Meilisearch 1.50.0 on AMD Ryzen 5 5600G 12 threads 58 GB; latency is not part of the check. Query form: doxygen/linux/cgal Keywords column, scifact Query column (question), plain MCP search, limit 20, no scoring. Prepared data of ticket 2703 (prepare.py): doxygen 1226 files (~/repos/doxygen copy of 2026-11-20, not a git checkout, no revision), scifact 5183 docs (BeIR/scifact b3b5335604bf5ee3c4447671af975ea25143d4f5), linux tag v7.0.6 commit 5d83f95062a860326fd9c69a9d7a1f01063270c1, cgal tag v6.2.1 commit 28811b671a12b5caa9e3688569dadbc6b3728fe6 (max_file_kb 512). Re-created in ticket 2691 with 50 pairs each for doxygen, linux and cgal (was 26, 40, 27).",
+ "query_files_sha256_16": {
+  "doxygen": "509c4dab21dba34c",
+  "scifact": "e6f69bee97ead039",
+  "linux": "75c9ab35258d1e29",
+  "cgal": "33c8615279943209"
+ }
+}

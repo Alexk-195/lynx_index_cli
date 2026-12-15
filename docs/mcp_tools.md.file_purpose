@@ -1,0 +1,1 @@
+MCP tool concepts (generated from docs/src/docs/mcp_tools.md.tmpl): how the tools fit together, UIDs, paths, output conventions, limits, errors, read-only rule, how the tool set is generated. The tool list is docs/mcp_tools_overview.md.

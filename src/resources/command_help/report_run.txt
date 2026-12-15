@@ -1,0 +1,5 @@
+Runs a stored report by numeric id or by its unique name and prints the rows as a plain-text table (header, separator, rows, footer with the row count and whether the limit was hit). The SQL is validated again before it runs, because the views may have changed since report_add.
+
+Give a value for every declared parameter in --params as a JSON object, for example {"source":"linux","min_size":1000} (MCP clients pass it as a string), or on the CLI as name=value pairs: --params source=linux,min_size=1000 (use the JSON form for a value that contains a comma). Values are bound as SQLite parameters. A missing, unknown or wrongly typed parameter is refused with a message.
+
+Limits: --limit rows (default 200, hard cap 1000), a 5 second timeout that stops the statement, cells longer than 200 characters are cut. The report runs on a separate read-only connection, so it cannot change anything.

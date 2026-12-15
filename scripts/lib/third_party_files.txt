@@ -1,0 +1,21 @@
+# @file_purpose Data file: the licence and notice files of the shipped third-party libraries (name in the package and source below external/), read by run_licences.sh and LicenseFilesTest
+# @keywords third party licences notices THIRD_PARTY_FILES jackson jline sqlite-jdbc package check-package
+# Ticket 2900: licence and notice texts of the third-party libraries that are shipped. This is the single list of files the
+# package must contain: "<name in META-INF/third-party/ and third-party/>|<source below external/>". THIRD_PARTY_NOTICES.md describes them.
+# Jackson: the three jars each carry META-INF/LICENSE and NOTICE under the same name, so the merge into one jar would lose all but one;
+# per-library copies are made here instead (Apache-2.0 section 4(d)).
+# One entry per line: <name>|<source below external/>. Lines starting with # and empty lines are ignored.
+jline-LICENSE.txt|jline/LICENSE.txt
+sqlite-jdbc-LICENSE.txt|sqlite-jdbc/LICENSE.txt
+sqlite-jdbc-LICENSE.zentus.txt|sqlite-jdbc/LICENSE.zentus.txt
+sqlite-jdbc-NOTICE.txt|sqlite-jdbc/NOTICE.txt
+jackson-annotations-LICENSE.txt|jackson/LICENSE.txt
+jackson-annotations-NOTICE.txt|jackson/jackson-annotations-NOTICE.txt
+jackson-core-LICENSE.txt|jackson/LICENSE.txt
+jackson-core-NOTICE.txt|jackson/jackson-core-NOTICE.txt
+jackson-core-FastDoubleParser-NOTICE.txt|jackson/jackson-core-FastDoubleParser-NOTICE.txt
+jackson-core-FastDoubleParser-LICENSE.txt|jackson/jackson-core-FastDoubleParser-LICENSE.txt
+jackson-core-thirdparty-LICENSE.txt|jackson/jackson-core-thirdparty-LICENSE.txt
+FastDoubleParser-LICENSE-MIT.txt|jackson/FastDoubleParser-LICENSE-MIT.txt
+jackson-databind-LICENSE.txt|jackson/LICENSE.txt
+jackson-databind-NOTICE.txt|jackson/jackson-databind-NOTICE.txt

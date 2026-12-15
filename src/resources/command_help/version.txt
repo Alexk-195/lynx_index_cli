@@ -1,0 +1,1 @@
+Prints the application version (LynxIndexCLI.VERSION, MAJOR.MINOR.PATCH, see docs/developer/03-build-test-release.md "Versioning"). From the packaged jar a second line shows the build revision and date (build <rev> <date>). The same version is the serverInfo.version of the MCP initialize reply and is shown by status.

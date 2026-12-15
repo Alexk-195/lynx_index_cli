@@ -1,0 +1,1 @@
+Process runtime and DB concurrency: one SQLite connection, reader-priority DbGate, command lanes, chunked commands, lock order.

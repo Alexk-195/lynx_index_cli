@@ -1,0 +1,68 @@
+// @file_purpose Command group "Reports": JTL definitions of the stored-report commands (see commands/README.md for the format)
+// @keywords report_add report_list report_run report_delete report_remove report_examples report_add_examples reports stored SELECT views v_files v_elements
+// The merge step of ./run.sh generate concatenates all commands/groups/*.def (sorted by file name) into build/generated/commands.def.
+
+group(report, "Reports")
+{
+    command(report_add)
+    {
+        lane(exclusive)
+        class(ReportAddCommand)
+        public_name(report_add)
+        mcp_tool(true)
+        mcp_description("Store a named report: one SELECT over the views v_files and v_elements only (columns: {{help}}(reports=true)). Rejected at once with a reason. Values as :name parameters declared in params (name or name:int).")
+        description("Store a named report (one SELECT over v_files / v_elements, with description and declared :parameters); rejected at once when it is not valid")
+        keywords("report add store save SELECT views v_files v_elements parameters")
+        first_argument(name, string, true, "", "Report name: [a-z][a-z0-9_-]*, at most 64 characters, unique")
+        param(description, string, true, "", "What the report answers (at most 300 characters)")
+        param(sql, string, true, "", "One SELECT or WITH ... SELECT that reads only v_files and v_elements; values as :name parameters")
+        param(params, string, false, "", "Declared parameters, comma separated: name or name:int or name:real (default type text); each must be used as :name in the SQL")
+    }
+
+    command(report_list)
+    {
+        lane(read)
+        class(ReportListCommand)
+        public_name(report_list)
+        mcp_tool(true)
+        mcp_description("List stored reports: id, name, description, declared params (sql=true also shows the SQL). Run one with {{report_run}}(id).")
+        description("List stored reports (id, name, description, params); --sql true also prints the SQL")
+        keywords("report list reports stored id name description params")
+        param(sql, boolean, false, false, "Also print the SQL of every report")
+    }
+
+    command(report_run)
+    {
+        lane(read)
+        class(ReportRunCommand)
+        public_name(report_run)
+        mcp_tool(true)
+        mcp_description("Run a stored report by id (or unique name): a text table, 200 rows default, max 1000, 5 s timeout. params: JSON object with a value for every declared parameter, e.g. {\"source\":\"linux\"}.")
+        description("Run a stored report by id or name and print the rows as a text table (row cap and timeout apply)")
+        keywords("report run execute id name params table rows")
+        first_argument(report, string, true, "", "Report id (number) or unique name")
+        param(params, string, false, "", "JSON object (or name=value,name2=value2 on the CLI) with a value for every declared parameter, e.g. {\"source\":\"linux\",\"min_size\":1000}")
+        param(limit, integer, false, 200, "Maximum rows returned (default 200, hard cap 1000)")
+    }
+
+    command(report_delete)
+    {
+        lane(exclusive)
+        class(ReportDeleteCommand)
+        public_name(report_remove)
+        mcp_tool(true)
+        mcp_description("Delete a stored report by id (or unique name), e.g. to replace a faulty one with {{report_add}}.")
+        description("Delete a stored report by id or name")
+        keywords("report delete remove id name")
+        first_argument(report, string, true, "", "Report id (number) or unique name")
+    }
+
+    command(report_examples)
+    {
+        lane(exclusive)
+        class(ReportExamplesCommand)
+        public_name(report_add_examples)
+        description("Install the built-in example reports (largest_files, files_per_extension, skipped_files, parse_errors, source_overview, element_kinds, undocumented_elements, longest_functions); existing names are left alone, delete any with {{report_delete}}")
+        keywords("report examples install seed built-in largest files extension skipped parse errors overview kinds undocumented longest")
+    }
+}

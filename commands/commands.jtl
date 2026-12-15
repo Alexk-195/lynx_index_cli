@@ -1,0 +1,197 @@
+@<
+// =====================================================================
+// @file_purpose JTL template -- generates one Java class per command defined in commands/groups/*.def. 
+// Each generated class:
+//   * declares a typed Arg<T> field per parameter (StringArg, IntegerArg,
+//     BooleanArg, PathArg -- derived as TemplateUtil.toPascal(type) + "Arg")
+//   * registers them with the inherited CommandArgsContainer "args" in
+//     the constructor (first_argument -> setTextArgument, param -> addFlag)
+//   * overrides only executeImpl(cli); the dispatcher in Command parses
+//     the input through "args" before delegating
+//
+// User-editable parts: the three manual sections "imports", "execute",
+// "helpers". Everything else is regenerated.
+//
+// Long descriptions are read at generation time from commands/docs/<hotword>.txt
+// (one line per paragraph); a 'long_description' entity in the def is an error.
+// Ticket 3160: the resolved text (public names, {{entity}} replaced) is NOT put into the class. It is written to the classpath
+// resource src/resources/command_help/<hotword>.txt (UTF-8, one trailing newline), which Command.getExtendedHelp() loads by
+// getInternalName() (CommandHelpResources). run.sh build/package copy src/resources/ next to the classes / into the jar.
+// Resource files of a command without docs file are deleted here, so the folder holds exactly the generated files.
+//
+// The class passes the PUBLIC name (public_name(...)) to super(...) and overrides getInternalName() (the entity name).
+//
+// Helpers (toPascal, argClass, escJava, defaultArg, isArgNode,
+// readLongDescription, orphanDocs) live in commands.jtl_header as TemplateUtil
+// static methods -- plain Java, no _line(N) workarounds needed.
+// =====================================================================
+// 'entity' is the top-level 'commands' node of the merged build/generated/commands.def.
+JTLEntity root = entity;
+
+// '@' is the JTL escape char, so '@Override' would be parsed as control code.
+// Emit a literal '@' via this variable when needed.
+String at = "@";
+
+// Orphan doc files (no matching command, e.g. after a rename) fail the generation.
+// allCommands() also fails on a command outside a group, on name collisions across public names, internal names and aliases (tickets 2040, 3052), on a missing or malformed public_name(<name>) (ticket 3052) and on a missing, malformed or duplicate class(<ClassName>) (ticket 3051); the class name is read via TemplateUtil.classNameOf, never derived.
+java.util.List<TemplateUtil.CmdRef> refs = TemplateUtil.allCommands(root);
+java.util.Map<String, String> pubNames = TemplateUtil.publicNames(refs);   // ticket 3053: {{entity}} in commands/docs
+java.util.Set<String> allHotwords = new java.util.HashSet<>();
+for (TemplateUtil.CmdRef r0 : refs) {
+    allHotwords.add(r0.cmd.param(0));
+}
+for (String orphan : TemplateUtil.orphanDocs(definition(), allHotwords)) {
+    error("commands/docs/" + orphan + ".txt has no matching command(" + orphan + ") in commands.def.");
+}
+// Ticket 3160: remove resource files that no command has any more (docs file deleted or command removed).
+java.nio.file.Path helpDir = java.nio.file.Paths.get("src", "resources", "command_help");
+java.nio.file.Files.createDirectories(helpDir);
+java.util.Set<String> helpNames = new java.util.HashSet<>();
+for (TemplateUtil.CmdRef r1 : refs) {
+    if (TemplateUtil.docFile(definition(), r1.cmd.param(0)) != null) helpNames.add(r1.cmd.param(0));
+}
+try (java.util.stream.Stream<java.nio.file.Path> hs = java.nio.file.Files.list(helpDir)) {
+    for (java.nio.file.Path hp : hs.filter(p -> p.getFileName().toString().endsWith(".txt")).toList()) {
+        String hn = hp.getFileName().toString();
+        if (!helpNames.contains(hn.substring(0, hn.length() - 4))) java.nio.file.Files.delete(hp);
+    }
+}
+@>
+@for (TemplateUtil.CmdRef ref : refs) {
+@< {
+JTLEntity cmd = ref.cmd;
+String hotword   = cmd.param(0);            // the entity name = the INTERNAL name (key of docs, lanes, tests)
+String publicName = TemplateUtil.publicNameOf(cmd);   // what help, usage, completion and tools/list show (ticket 3052)
+String className = TemplateUtil.classNameOf(cmd);
+String description = cmd.hasChild("description") ? cmd.child("description").param(0) : "";
+String keywords = cmd.hasChild("keywords") ? cmd.child("keywords").param(0) : "";
+
+if (cmd.hasChild("long_description")) {
+    error("In command(" + hotword + "): long_description is not allowed in commands.def; put it in commands/docs/" + hotword + ".txt.");
+}
+java.nio.file.Path docFile = TemplateUtil.docFile(definition(), hotword);
+String help = null;
+if (docFile != null) {
+    help = TemplateUtil.resolveNames(pubNames, TemplateUtil.readLongDescription(docFile), "commands/docs/" + hotword + ".txt");
+    if (help.startsWith("ERROR:")) {
+        error("In command(" + hotword + "): " + help.substring(7));
+    }
+}
+
+// Validate ordering: at most one first_argument, must precede all params.
+boolean sawParam = false;
+int firstArgCount = 0;
+for (JTLEntity c : cmd.children) {
+    if (c.name.equals("param")) {
+        sawParam = true;
+    } else if (c.name.equals("first_argument")) {
+        firstArgCount++;
+        if (sawParam) {
+            error("In command(" + hotword + "): first_argument must appear before any param.");
+        }
+        if (firstArgCount > 1) {
+            error("In command(" + hotword + "): at most one first_argument allowed.");
+        }
+    }
+}
+
+file("src/lynxindex/commands/" + className + ".java");
+disable_backup(); // disables automatic backup of file
+@>
+// @file_purpose Implementation of command for hotword "@[hotword]@"
+@if (!keywords.isEmpty()) {
+// @keywords @[keywords]@
+@}
+// Partially generated from commands/groups/*.def and commands/commands.jtl.
+// To change hotword/description/parameters: edit commands/groups/*.def and regenerate with: ./run.sh generate
+// To change command behavior: edit ONLY the manual sections in this file, which are marked with "//--jtl--"
+
+package lynxindex.commands;
+import lynxindex.*;
+
+@manual_begin("imports");
+@manual_end();
+
+public class @[className]@ extends Command {
+
+    // Argument declarations (generated) 
+@for (JTLEntity a : cmd.children) {
+@if (TemplateUtil.isArgNode(a)) {
+@< {
+String an   = a.param(0);
+String at_  = a.param(1);
+String areq = a.param(2);
+String adef = a.param(3);
+String adsc = a.param(4);
+String acls = TemplateUtil.argClass(at_);
+@>
+    private final @[acls]@ @[an]@ = new @[acls]@("@[an]@", @[areq]@, @[TemplateUtil.defaultArg(at_, adef)]@, "@[TemplateUtil.escJava(adsc)]@");
+@< }
+@>
+@}
+@}
+
+    public @[className]@() {
+        super("@[publicName]@", "@[TemplateUtil.escJava(description)]@");
+@for (JTLEntity a : cmd.children) {
+@if (a.name.equals("first_argument")) {
+        args.setTextArgument(@[a.param(0)]@);
+@} else if (a.name.equals("param")) {
+        args.addFlag(@[a.param(0)]@);
+@}
+@}
+    }
+
+    /**
+     * User-editable command body. The Arg<T> fields above are populated by
+     * the base-class dispatcher before this method is called; read values
+     * via {@code <name>.get()}.
+     */
+    @[at]@Override
+    protected void executeImpl(LynxIndexCLI cli) {
+@manual_begin("execute");
+@manual_end();
+    }
+
+@manual_begin("helpers");
+@manual_end();
+
+    // Internal name (the entity name; hidden alias, never listed), group and aliases (generated from
+    // command(...) / group(...) / alias(...) in commands/groups/*.def)
+    @[at]@Override
+    public String getInternalName() {
+        return "@[hotword]@";
+    }
+
+    @[at]@Override
+    public String getGroup() {
+        return "@[TemplateUtil.escJava(ref.group)]@";
+    }
+
+    @[at]@Override
+    public String getGroupTitle() {
+        return "@[TemplateUtil.escJava(ref.groupTitle)]@";
+    }
+@if (!TemplateUtil.aliasesOf(cmd).isEmpty()) {
+
+    @[at]@Override
+    public java.util.List<String> getAliases() {
+        return java.util.List.of(@[TemplateUtil.aliasList(cmd)]@);
+    }
+@}
+
+}
+@close();
+@if (help != null) {
+@< {
+file("src/resources/command_help/" + hotword + ".txt");
+disable_backup();
+@>
+@[help]@
+@close();
+@< }
+@>
+@}
+@< }
+@>
+@}

@@ -1,0 +1,17 @@
+Walks the given directory recursively and reconciles the SQLite + Meilisearch index against the files on disk using mtime. New files are indexed, changed files are re-chunked, files deleted from disk are pruned from the index, and unchanged files are skipped.
+
+Passing --dir for a source that does not exist yet CREATES that source, with the given directory as its root — there is no separate command needed, though 'source_add' does the same thing under a more obvious name. For an existing source --dir can be omitted: the root path is read from the database. With no arguments at all, lists all indexed sources with their paths.
+
+Progress is reported by stage — scanning, reconciling, pruning, syncing Meilisearch — with throttled progress lines inside a stage (never one line per file), and the 'Refresh complete' summary is printed last, after the Meilisearch sync has finished.
+
+Element indexing (Java) is reported next to the chunk counts: progress lines carry 'elements: files=N written=M failed=K', files indexed before element support are parsed in a separate 'Elements backfill' step with its own progress line, and the summary adds element_files, elements and (when non-zero) element_failures. An element failure never fails the refresh.
+
+During the walk, VCS metadata directories (.git, .svn, .hg, .bzr, CVS, SCCS) are pruned entirely, and so is any folder containing a file named .do_not_index (that folder and all its subfolders are skipped, and files already indexed there are removed on the next refresh). A file whose first 8 KB are not text is skipped as BINARY (known binary signature such as %PDF- or PNG, a NUL character, or fewer than 90% printable characters after decoding) (UTF-16/32 text with a BOM and ISO-8859-1 text are text: every reader sees their UTF-8 view), and files larger than --max_file_kb are skipped as TOO_LARGE. An unchanged indexed file is not probed again; a file that changes is. Reports a summary including skip counts.
+
+--max_file_kb is stored with the source whenever it is given, and a run without it (including background auto-refresh and refresh_all) reuses the stored value — so a source indexed with a larger limit does not have its larger files pruned by the next plain refresh. A source that never had one uses 512 KB.
+
+Changed files are re-chunked in place: existing chunk rows keep their ids, so a re-push overwrites the matching Meilisearch documents instead of deleting and re-adding the whole file, and chunk ids stay valid for read_file_lines across refreshes.
+
+Meilisearch is synced if reachable; if not, SQLite and nodes_fts are updated and a warning is printed. Every run ends by comparing the source's SQLite chunk count with its Meilisearch document count and rebuilds the source automatically when they differ, so a sync that failed (or a Meilisearch that was down, wiped, or restored from an older snapshot) is repaired by the next refresh without a manual 'index_push'.
+
+Pass --folder <rel> to scope the run to one subfolder of the source: only files under that subfolder are walked, indexed, and pruned, and files elsewhere in the source are left untouched. This is cheap on a large source with a small subfolder, and never runs the whole-source Meilisearch drift check/rebuild — only a --folder-less run does that. A --folder that does not exist on disk under the source root prunes nothing and reports a warning instead of wiping the subfolder's index.

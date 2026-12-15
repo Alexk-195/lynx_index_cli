@@ -1,0 +1,6 @@
+<ROOT>/external/sqlite-jdbc/sqlite-jdbc-3.51.1.0.jar
+<ROOT>/external/jackson/jackson-databind-2.19.2.jar
+<ROOT>/external/jackson/jackson-core-2.19.2.jar
+<ROOT>/external/jackson/jackson-annotations-2.19.2.jar
+<ROOT>/external/jline/jline-3.30.17.jar
+<ROOT>/external/junit-platform/junit-platform-console-standalone.jar

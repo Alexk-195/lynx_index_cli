@@ -1,0 +1,3 @@
+Stores or clears an externally written summary on a node. Single mode: {{set_summary}} <path> --text "inline text" or {{set_summary}} <path> --file /path/to/summary.txt (exactly one of the two). Empty or blank text, or an empty file, clears the summary back to NULL. An unknown path is an error.
+Bulk mode: {{set_summary}} --bulk /path/to/sidecar. TSV format: one entry per line, path<TAB>summary text, lines starting with '#' are comments. JSON format: a flat object {"project/src/foo.c": "Handles HTTP routing", ...}. The result line reports set=N and skipped-unknown-path=M.
+Summaries are stored in SQLite only. CLI-only, operator command: not exposed over MCP (admin-side write, like {{index_file}}, {{reindex}} and {{refresh}}).

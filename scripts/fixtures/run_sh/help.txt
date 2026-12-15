@@ -1,0 +1,50 @@
+Usage: ./run.sh <command> [options]
+
+Commands:
+    help              Show this help message
+    build             Compile Java source files
+    test              Build and run all unit tests, one JVM per test class in parallel (summary only; same as test-summary)
+    test-detailed     Build and run all unit tests (verbose)
+    test-fast         Build and run only the fast unit tests (no Meilisearch; excludes JUnit tags "meili" and "slow"). Not a gate.
+    test-summary      Build and run all unit tests (summary only)
+    test-one <target> Build and run a single test class or method.
+                      <target> is ClassName or ClassName#methodName. Names ending in
+                      "Test" are test classes (default package); any other name without
+                      a dot is a production class and gets the prefix lynxindex.
+    prepare-repo      Verify all external deps are present and clone JTL if needed
+    run               Run the app: TUI on a terminal with no command, otherwise runs the command once.
+                      Flags: --config <file> --auto-refresh --headless (HTTP MCP only) --no-tui (plain prompt)
+    package           Build and create a distributable package in dist/ (jar, files) + dist/lynx-index-dist.tar.gz; then runs check-package
+                      and the structure check (jar manifest, no test classes, lynx-index.sh as the only .sh)
+    package-local <version>  Run package, check the structure of the package, store dist/lynx-index-dist.tar.gz as lynx-index-dist-<version>.tar.gz
+                      in LYNX_RELEASE_DIR (default ~/lynx_releases). <version> must be x.y.z and equal LynxIndexCLI.VERSION.
+    check-package [tarball [jar]]  Check a package (default: dist/ tarball and jar) for the licence files (ticket 2900; also run by package)
+    clean             Remove build artifacts
+    javadoc           Generate Javadoc HTML into build/javadoc/
+    classpath         Print the compile/run classpath (used by scripts/outline.py)
+    generate          Regenerate Commands files and LynxIndexConfiguration.java from configs/config.def and commands/groups/*.def
+                      (also docs/mcp_tools_overview.md and .tex, the overviews of the MCP tools)
+    mcp-overview-pdf  Compile docs/mcp_tools_overview.tex to build/mcp_tools_overview.pdf (needs xelatex; not part of package)
+
+Environment:
+    MEILI_MASTER_KEY  Meilisearch master key for run, and for tests only together with MEILI_TEST_URL. A throw-away Meilisearch
+                      started by the tests always gets a random key.
+    MEILI_BIN         Meilisearch binary the tests start (default: meilisearch on PATH)
+    MEILI_TEST_URL    Opt in to an existing Meilisearch for the tests, e.g. http://localhost:7700 (needs MEILI_MASTER_KEY).
+                      Default: a throw-away instance with a temp data dir on a free port of 7792..7799, never port 7700.
+    LYNX_RELEASE_DIR  Directory where package-local stores the versioned tarball (default: ~/lynx_releases)
+    LYNX_TEST_REPORTS_DIR  Write JUnit XML reports (per-test times) of test/test-summary/test-detailed there (one folder per test class)
+    LYNX_TEST_JOBS    Test classes run at once by test/test-summary/test-fast, one JVM each (default: half of the cores; 1 = one after another)
+    LYNX_TEST_JVM_FLAGS  JVM flags of those per-class JVMs (default: -XX:+UseSerialGC -XX:TieredStopAtLevel=1)
+    MEILI_TEST_TMPDIR  Directory for the data of the throw-away Meilisearch (default: /dev/shm when it exists, else the system temp dir)
+
+Examples:
+    ./run.sh build
+    ./run.sh test
+    ./run.sh test-one SearchCommandTest
+    ./run.sh test-one SearchCommandTest#someMethod
+    ./run.sh run source_add ./docs --source docs
+    ./run.sh run --config /path/to/project-a.json        # opens the TUI on a terminal
+    ./run.sh run --headless --auto-refresh               # HTTP MCP server only
+    ./run.sh run search "my query"
+    ./run.sh generate

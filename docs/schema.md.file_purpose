@@ -1,0 +1,1 @@
+SQLite sidecar schema reference: what each table, view and invariant means (DDL lives in src/sql/schema.sql).

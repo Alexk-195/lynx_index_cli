@@ -1,0 +1,5 @@
+Without arguments prints a compact quick reference: the tools, the project-prefixed path format, the search -> read_file_lines workflow, the source parameter rules and the valid sort fields. help <command> shows the long description and parameters of one command (CLI).
+
+--skill true prints the full lynx-search agent skill (skills/lynx-search/SKILL.md, verbatim, YAML front matter included); the same file is served over MCP as a skill resource. --reports true prints the guide for writing reports (docs/reports.md, verbatim): the views v_files and v_elements with their columns, parameters, limits, what is rejected, examples and performance tips; use it before report_add.
+
+--topic <name> prints one topic of the details the lynx-search skill leaves out (docs/help_topics.md): problems, limits, exact-text, structure, results, uids, migration; an unknown name lists the topics.

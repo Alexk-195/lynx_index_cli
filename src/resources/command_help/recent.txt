@@ -1,0 +1,3 @@
+Returns indexed file nodes ordered by modification time (newest first). Answers 'what changed lately?' when exploring a corpus. Use --source (single, comma-separated, or JSON array) to scope to specific projects. --limit caps the result count (default 20).
+
+The UID column is the file UID (F-...), input of read_file_lines as uid.

@@ -1,0 +1,2 @@
+Removes a whole source/project from the index: all chunk rows, file/folder nodes, nodes_fts entries, and the project row are deleted from SQLite in a single transaction, and the matching documents are deleted from Meilisearch. This is the bulk counterpart to {{index_remove}} (which removes a single file).
+The source must exist (see {{list_sources}}). If Meilisearch is unreachable the SQLite deletion still completes; the orphaned Meili docs are cleaned up on the next {{reindex}}. This operation cannot be undone — re-run {{refresh}} to rebuild the source from disk.

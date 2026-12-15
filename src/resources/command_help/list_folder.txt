@@ -1,0 +1,9 @@
+Walks the nodes parent_id graph. With no path, starts at the project root for --source and lists its immediate children. With a path, resolves the node and lists its children / subtree to --depth.
+
+Each entry is compact: name, node type (folder or file), and for files the size in bytes and total line count. Full project-prefixed paths are shown so the agent can drill down via subsequent calls.
+
+A file given by path or UID lists its parent folder (with --depth as given; a file at a project root lists the project root), after the first line 'Hint: F-X is a file; showing its folder F-P. Use read_file_lines(uid=F-X) to read it.'; a chunk UID (C-...) gives 'Hint: C-X is a chunk of file F-Y; showing its folder F-P. Use read_file_lines(uid=C-X) to read the chunk.'
+
+Errors (no stack trace): unknown source, unknown path, project has no root node.
+
+Each entry shows its UID (F-..., files and folders) after the type label. --uid starts at a folder or file by UID instead of path or --source (a file or chunk UID lists the parent folder with a Hint line first). UIDs: a UID is a short readable id with a check character that detects typos: F-... for a file or folder, C-... for a chunk (example F-1A2B3). Upper or lower case, I/L/O lookalikes and '-' or blanks inside are accepted; a plain number is read as the kind this tool expects. A wrong check character, invalid character, empty payload, too-large number or unknown prefix is rejected with 'invalid UID (probable typo)'. A valid UID without a row says that ids can change after a background refresh (chunks are dropped or moved when a file is re-chunked, a UID is valid only for the database it was printed from) and to search again.

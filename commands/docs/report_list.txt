@@ -1,0 +1,1 @@
+Lists the stored reports as a table with id, name, description and declared parameters. With --sql true the SQL text of each report follows. Run a report with {{report_run}} <id or name>; add one with {{report_add}}; fix a faulty one by {{report_delete}} and {{report_add}}.

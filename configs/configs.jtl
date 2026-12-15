@@ -1,0 +1,439 @@
+@JTLEntity root = entity;
+@String className = root.child("_class").param(0);
+@String _fname = root.child("_fname").param(0);
+@disable_backup();
+@file("src/lynxindex/"+className+".java");
+// @file_purpose Configuration class for LynxIndexCLI which reads config from json file
+// @keywords meili_host meili_index_name database_name mcp_http_port loadOrDefault toJson auto_refresh_enabled resolveConfigPath --auto-refresh
+// AUTO-GENERATED from configs/@[template()]@.jtl and configs/config.def.
+// To add new configuration params modify config.def file.
+// To change general logic modify @[template()]@.jtl
+// Then regenerate by command "./run.sh generate"
+// For details about jtl (java template language) tool and syntax see "external/jtl/README.md"
+
+package lynxindex;
+
+import java.io.*;
+import java.lang.reflect.Field;
+import java.lang.reflect.Modifier;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Paths;
+import java.sql.SQLException;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+
+/**
+ * Reading configuration from a json file
+ */
+public class @[className]@ {
+
+    // Configuration file path
+    private static final String DEFAULT_CONFIG_FILE = "@[_fname]@";
+
+    /** Result of resolving the configuration file path from CLI args and/or environment. */
+    public static class ConfigResolution {
+        public final String path;
+        public final boolean explicit;
+        public final String[] remainingArgs;
+        public final boolean autoRefresh;
+
+        public ConfigResolution(String path, boolean explicit, String[] remainingArgs, boolean autoRefresh) {
+            this.path = path;
+            this.explicit = explicit;
+            this.remainingArgs = remainingArgs;
+            this.autoRefresh = autoRefresh;
+        }
+    }
+
+    /**
+     * Resolves the effective configuration file path.
+     * Priority: {@code --config} flag &gt; {@code envValue} &gt; implicit default (null).
+     * Strips the {@code --config} flag and its value, and the {@code --auto-refresh} flag,
+     * from {@code args}; {@link ConfigResolution#remainingArgs} has the rest.
+     *
+     * @throws IllegalArgumentException if {@code --config} is present but no path follows it
+     */
+    static ConfigResolution resolveConfigPath(String[] args, String envValue) {
+        List<String> remaining = new ArrayList<>(Arrays.asList(args));
+        // Strip --auto-refresh first (order-independent relative to --config) so it never
+        // leaks into remainingArgs / the CLI command parser, exactly like --config.
+        boolean autoRefresh = false;
+        for (int i = 0; i < remaining.size(); i++) {
+            if (remaining.get(i).equals("--auto-refresh")) {
+                remaining.remove(i);
+                autoRefresh = true;
+                break;
+            }
+        }
+        for (int i = 0; i < remaining.size(); i++) {
+            String arg = remaining.get(i);
+            if (arg.startsWith("--config=")) {
+                String path = arg.substring("--config=".length());
+                remaining.remove(i);
+                return new ConfigResolution(path, true, remaining.toArray(new String[0]), autoRefresh);
+            } else if (arg.equals("--config")) {
+                if (i + 1 >= remaining.size()) {
+                    throw new IllegalArgumentException("Error: --config requires a path");
+                }
+                String path = remaining.get(i + 1);
+                remaining.remove(i + 1);
+                remaining.remove(i);
+                return new ConfigResolution(path, true, remaining.toArray(new String[0]), autoRefresh);
+            }
+        }
+        if (envValue != null && !envValue.isEmpty()) {
+            return new ConfigResolution(envValue, true, remaining.toArray(new String[0]), autoRefresh);
+        }
+        return new ConfigResolution(null, false, remaining.toArray(new String[0]), autoRefresh);
+    }
+
+    /**
+     * Resolves the effective configuration file path from CLI args and the
+     * {@code LYNX_INDEX_CONFIG} environment variable.
+     *
+     * @throws IllegalArgumentException if {@code --config} is present but no path follows it
+     */
+    public static ConfigResolution resolveConfigPath(String[] args) {
+        return resolveConfigPath(args, System.getenv("LYNX_INDEX_CONFIG"));
+    }
+
+    /**
+     * Loads configuration from an explicit path (strict: throws {@link IOException} if missing).
+     * Falls back to {@link #loadOrDefault(ConfigStore)} when {@code explicitPath} is {@code null}.
+     *
+     * @throws IOException if {@code explicitPath} is non-null and the file does not exist or cannot be read
+     */
+    public static @[className]@ loadOrDefault(ConfigStore store, String explicitPath) throws IOException {
+        if (explicitPath == null) {
+            return loadOrDefault(store);
+        }
+        if (!Files.exists(Paths.get(explicitPath))) {
+            throw new IOException("Fatal: configuration file not found: " + explicitPath);
+        }
+        @[className]@ config = loadFromFile(explicitPath);
+        config.configStore = store;
+        if (store != null) {
+            try {
+                config.loadFromStore();
+            } catch (SQLException e) {
+                System.err.println("Warning: Failed to load configuration from store: " + e.getMessage());
+            }
+        }
+        return config;
+    }
+    @for (JTLEntity e_block:root.children) {
+    @for (JTLEntity e_param:e_block.children) {
+    public String @[e_block.name]@_@[e_param.name]@ = "@[e_param.param(0)]@"; ///< @[e_param.param(1)]@
+    @}}
+
+    // ---- Typed view of the keys (ticket 3330). The fields above stay strings (the JSON file format is unchanged);
+    // ---- each key has a ConfigSpec built from its type in config.def and a typed accessor get_<key>() that falls
+    // ---- back to the default for a bad value. validate() lists every bad value.
+    @for (JTLEntity e_block:root.children) {
+    @for (JTLEntity e_param:e_block.children) {
+    @String tkey = e_block.name+"_"+e_param.name;
+    @String ttype = e_param.param(2);
+    @String tkind = ttype.split(":")[0];
+    @String jdef = e_param.param(0).replace("\\", "\\\\").replace("\"", "\\\"");
+    @String jdesc = e_param.param(1).replace("\\", "\\\\").replace("\"", "\\\"");
+    private static final ConfigSpec S_@[tkey]@ = ConfigSpec.of("@[tkey]@", "@[jdef]@", "@[jdesc]@", "@[ttype]@");
+    @if (tkind.equals("int")) {
+    /** {@code @[tkey]@} as a number ({@code @[ttype]@}); the default for a bad value. */
+    public int get_@[tkey]@() { return (int) S_@[tkey]@.asLong(@[tkey]@); }
+    @} else if (tkind.equals("long")) {
+    /** {@code @[tkey]@} as a number ({@code @[ttype]@}); the default for a bad value. */
+    public long get_@[tkey]@() { return S_@[tkey]@.asLong(@[tkey]@); }
+    @} else if (tkind.equals("bool")) {
+    /** {@code @[tkey]@} as a flag; the default for a bad value. */
+    public boolean get_@[tkey]@() { return S_@[tkey]@.asBool(@[tkey]@); }
+    @} else {
+    /** {@code @[tkey]@} as text ({@code @[ttype]@}); the default for a bad value. */
+    public String get_@[tkey]@() { return S_@[tkey]@.asString(@[tkey]@); }
+    @}
+    @}}
+
+    /** Every key with its type, default and description, in config.def order. */
+    public static List<ConfigSpec> specs() {
+        return Arrays.asList(
+        @for (JTLEntity e_block:root.children) {
+        @for (JTLEntity e_param:e_block.children) {
+        @String sep = (e_block.isLast() && e_param.isLast()) ? "" : ",";
+            S_@[e_block.name+"_"+e_param.name]@@[sep]@
+        @}}
+        );
+    }
+
+    /** Keys of the JSON file that are not configuration keys (ignored); set by {@link #fromJson}. */
+    private List<String> unknownKeys = new ArrayList<>();
+
+    /** The unknown keys found in the loaded configuration file (not the legacy ones named in {@link #REMOVED_KEY_PREFIXES}). */
+    public List<String> unknownKeys() { return new ArrayList<>(unknownKeys); }
+
+    /**
+     * Checks every key against its type and range and lists each bad value (and each unknown key of the file) with
+     * its key. Never throws; the accessors already use the default for a bad value, so this is a report only.
+     */
+    public List<ConfigSpec.Issue> validate() {
+        List<ConfigSpec.Issue> out = new ArrayList<>();
+        ConfigSpec.Issue i;
+        @for (JTLEntity e_block:root.children) {
+        @for (JTLEntity e_param:e_block.children) {
+        @String vkey = e_block.name+"_"+e_param.name;
+        if ((i = S_@[vkey]@.validate(@[vkey]@)) != null) out.add(i);
+        @}}
+        out.addAll(ConfigSpec.unknownKeyIssues(unknownKeys));
+        return out;
+    }
+
+    // Config store reference for persistent storage (optional, may be null)
+    private ConfigStore configStore;
+
+    public @[className]@() {}
+
+    /**
+     * Load configuration from JSON file
+     */
+    public static @[className]@ loadFromFile(String filepath) throws IOException {
+        String content = new String(Files.readAllBytes(Paths.get(filepath)), StandardCharsets.UTF_8);
+        return fromJson(content);
+    }
+
+    /**
+     * Load configuration with optional persistent store support.
+     * Database values are loaded first, then overwritten by JSON file if present.
+     *
+     * @param store ConfigStore instance (can be null for file-only mode)
+     */
+    public static @[className]@ loadOrDefault(ConfigStore store) {
+        @[className]@ config = new @[className]@();
+        config.configStore = store;
+
+        if (store != null) {
+            try {
+                config.loadFromStore();
+            } catch (SQLException e) {
+                System.err.println("Warning: Failed to load configuration from store: " + e.getMessage());
+            }
+        }
+
+        try {
+            @[className]@ fileConfig = loadFromFile(DEFAULT_CONFIG_FILE);
+            config.copyFieldsFrom(fileConfig);
+        } catch (IOException e) {
+            if (Files.exists(Paths.get(DEFAULT_CONFIG_FILE))) {
+                System.err.println("Warning: Failed to read configuration file, overwriting with defaults: " + e.getMessage());
+            }
+            try {
+                config.saveToFile();
+            } catch (IOException saveEx) {
+                System.err.println("Warning: Failed to write default configuration file: " + saveEx.getMessage());
+            }
+        }
+
+        return config;
+    }
+
+    private static String escapeJson(String text) {
+        return text.replace("\\", "\\\\")
+                .replace("\"", "\\\"")
+                .replace("\n", "\\n")
+                .replace("\r", "\\r")
+                .replace("\t", "\\t");
+    }
+
+    public void saveToFile(String filepath) throws IOException {
+        writeConfigFile(Paths.get(filepath), toJson());
+    }
+
+    private static volatile boolean permissionWarningLogged = false;
+
+    /**
+     * Writes a configuration file (it holds the MCP bearer token) with POSIX mode rw------- (ticket 3250).
+     * A new file is created with that mode, an existing one is tightened after the write. On file systems
+     * without POSIX permissions this is skipped; a failure to set the mode is logged once on stderr.
+     */
+    public static void writeConfigFile(java.nio.file.Path path, String json) throws IOException {
+        java.util.Set<java.nio.file.attribute.PosixFilePermission> rw = java.nio.file.attribute.PosixFilePermissions.fromString("rw-------");
+        boolean posix = path.toAbsolutePath().getFileSystem().supportedFileAttributeViews().contains("posix");
+        try {
+            if (posix && !Files.exists(path)) {
+                Files.createFile(path, java.nio.file.attribute.PosixFilePermissions.asFileAttribute(rw));
+            }
+        } catch (java.nio.file.FileAlreadyExistsException ignore) {
+            // raced with another writer: fall through to the write and the chmod below
+        } catch (IOException | UnsupportedOperationException e) {
+            warnPermissionsOnce(path, e);
+        }
+        Files.write(path, json.getBytes(StandardCharsets.UTF_8));
+        if (!posix) return;
+        try {
+            Files.setPosixFilePermissions(path, rw);
+        } catch (IOException | UnsupportedOperationException e) {
+            warnPermissionsOnce(path, e);
+        }
+    }
+
+    private static void warnPermissionsOnce(java.nio.file.Path path, Exception e) {
+        if (permissionWarningLogged) return;
+        permissionWarningLogged = true;
+        System.err.println("Warning: could not restrict permissions of " + path + " to rw-------: " + e.getMessage());
+    }
+
+    /** Masks a secret for display: {@code ***} plus its last 4 characters; {@code ***} alone when 8 characters or shorter; unset values stay as they are. */
+    public static String maskSecret(String secret) {
+        if (secret == null) return "";
+        if (secret.isEmpty() || ConfigValues.isNone(secret)) return secret;
+        return secret.length() <= 8 ? "***" : "***" + secret.substring(secret.length() - 4);
+    }
+
+    public void saveToFile() throws IOException {
+        saveToFile(DEFAULT_CONFIG_FILE);
+    }
+
+    public void save() throws SQLException, IOException {
+        if (configStore != null) saveToStore();
+        saveToFile();
+    }
+
+    private void loadFromStore() throws SQLException {
+        if (configStore == null) return;
+        for (Field field : getClass().getDeclaredFields()) {
+            if (isConfigField(field)) {
+                String value = configStore.getConfig(field.getName());
+                if (value != null) {
+                    try { field.set(this, value); }
+                    catch (IllegalAccessException e) {
+                        System.err.println("Warning: Cannot set field " + field.getName() + ": " + e.getMessage());
+                    }
+                }
+            }
+        }
+    }
+
+    private void saveToStore() throws SQLException {
+        if (configStore == null) return;
+        for (Field field : getClass().getDeclaredFields()) {
+            if (isConfigField(field)) {
+                try {
+                    String value = (String) field.get(this);
+                    if (value != null) configStore.setConfig(field.getName(), value, null);
+                } catch (IllegalAccessException e) {
+                    System.err.println("Warning: Cannot get field " + field.getName() + ": " + e.getMessage());
+                }
+            }
+        }
+    }
+
+    private void copyFieldsFrom(@[className]@ other) {
+        this.unknownKeys = new ArrayList<>(other.unknownKeys);
+        for (Field field : getClass().getDeclaredFields()) {
+            if (isConfigField(field)) {
+                try { field.set(this, field.get(other)); }
+                catch (IllegalAccessException e) {
+                    System.err.println("Warning: Cannot copy field " + field.getName() + ": " + e.getMessage());
+                }
+            }
+        }
+    }
+
+    private static boolean isConfigField(Field field) {
+        return field.getType() == String.class
+            && !Modifier.isStatic(field.getModifiers())
+            && Modifier.isPublic(field.getModifiers());
+    }
+
+    public String toJson() {
+        StringBuilder json = new StringBuilder("{\n");
+        // Separator goes BEFORE each entry after the first, so the object never ends with a
+        // trailing comma. Emitting "...,\n" per field and then "}" produces invalid JSON that
+        // this class's own hand-rolled parser tolerates but jq/Python/editors reject.
+        boolean first = true;
+        @for (JTLEntity e_block:root.children) {
+        @for (JTLEntity e_param:e_block.children) {
+        @String key = e_block.name+"_"+e_param.name;
+        if (!first) json.append(",\n");
+        first = false;
+        json.append("    \"@[key]@\": \"").append(escapeJson(@[key]@)).append("\"");
+        @}}
+        json.append("\n}\n");
+        return json.toString();
+    }
+
+    private static String extractJsonValue(String json, String key) throws Exception {
+        String searchKey = "\"" + key + "\":";
+        int startIndex = json.indexOf(searchKey);
+        if (startIndex == -1) throw new Exception("Key not found: " + key);
+        startIndex += searchKey.length();
+        while (startIndex < json.length() && Character.isWhitespace(json.charAt(startIndex))) startIndex++;
+        if (startIndex < json.length() && json.charAt(startIndex) != '\"') {
+            // A bare number or true/false (hand-edited file): taken as its text, validated like any string value.
+            int end = startIndex;
+            while (end < json.length() && ",}\r\n \t".indexOf(json.charAt(end)) < 0) end++;
+            String bare = json.substring(startIndex, end);
+            if (bare.isEmpty() || bare.equals("null")) throw new Exception("Expected string value for key: " + key);
+            return bare;
+        }
+        if (startIndex >= json.length()) throw new Exception("Expected string value for key: " + key);
+        startIndex++;
+        int endIndex = json.indexOf('\"', startIndex);
+        if (endIndex == -1) throw new Exception("Unterminated string value for key: " + key);
+        return json.substring(startIndex, endIndex);
+    }
+
+    public static @[className]@ fromJson(String json) throws IOException {
+        @[className]@ config = new @[className]@();
+        try {
+            @for (JTLEntity e_block:root.children) {
+            @for (JTLEntity e_param:e_block.children) {
+            @String key = e_block.name+"_"+e_param.name;
+            try { config.@[key]@ = extractJsonValue(json, "@[key]@"); }
+            catch (Exception e) { /* key absent -- default already set */ }
+            @}}
+        } catch (Exception e) {
+            throw new IOException("Failed to parse JSON configuration: " + e.getMessage(), e);
+        }
+        warnRemovedKeys(json);
+        config.unknownKeys = findUnknownKeys(json);
+        if (!config.unknownKeys.isEmpty()) {
+            System.err.println("Warning: unknown configuration key(s) ignored: " + String.join(", ", config.unknownKeys));
+        }
+        return config;
+    }
+
+    /** Prefixes of keys of removed features: ignored without being reported as unknown (see {@link #warnRemovedKeys}). */
+    static final String[] REMOVED_KEY_PREFIXES = {"question_search_"};
+
+    private static final java.util.regex.Pattern JSON_KEY = java.util.regex.Pattern.compile("\"([^\"\\\\]+)\"\\s*:");
+
+    /** Keys of a JSON text that are neither configuration keys nor legacy keys, in file order, without duplicates. */
+    static List<String> findUnknownKeys(String json) {
+        List<String> out = new ArrayList<>();
+        if (json == null) return out;
+        java.util.Set<String> known = new java.util.HashSet<>();
+        for (ConfigSpec s : specs()) known.add(s.key);
+        java.util.regex.Matcher m = JSON_KEY.matcher(json);
+        outer:
+        while (m.find()) {
+            String k = m.group(1);
+            if (known.contains(k) || out.contains(k)) continue;
+            for (String pre : REMOVED_KEY_PREFIXES) if (k.startsWith(pre)) continue outer;
+            out.add(k);
+        }
+        return out;
+    }
+
+    /** Ticket 3270: the question_search_* keys of the removed search_with_question feature are ignored, with one warning. */
+    static void warnRemovedKeys(String json) {
+        if (json != null && json.contains("\"question_search_")) {
+            System.err.println("Warning: configuration keys question_search_* belong to a removed feature and are ignored (delete them from the configuration file)");
+        }
+    }
+
+    // The legacy embeddings_dimension/embeddings_schema_dim -> slot1 migration was removed
+    // along with the embeddings config block itself: the fields it migrated into no longer
+    // exist. Unknown keys in an existing configuration.json are ignored, so older config
+    // files still load — the removed keys simply have no effect.
+}
+@close();

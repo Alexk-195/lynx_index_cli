@@ -1,0 +1,43 @@
+/** @file_purpose mcp_tools_overview_md.jtl_header: Markdown escape and row helpers for mcp_tools_overview_md.jtl (reuses OverviewUtil of mcp_tools_overview.jtl_header).
+ *  Declared here so we can use ordinary Java without hitting JTL's _line(N) injection. This file is copied verbatim into the generated (intermediate) Java file. */
+final class OverviewMd {
+
+    /** Text for a Markdown table cell or line: line breaks become blanks, a pipe is escaped. */
+    static String md(String s) {
+        if (s == null) return "";
+        return s.replace("\r", " ").replace("\n", " ").replace("\t", " ").replace("|", "\\|").trim();
+    }
+
+    /** Inline code; a backtick in the text is dropped (names and defaults contain none). */
+    static String code(String s) {
+        return "`" + md(s).replace("`", "") + "`";
+    }
+
+    /** Public names of the given commands as a comma list of inline code spans. */
+    static String names(java.util.List<TemplateUtil.CmdRef> refs) throws Exception {
+        StringBuilder sb = new StringBuilder();
+        for (TemplateUtil.CmdRef r : refs) {
+            if (sb.length() > 0) sb.append(", ");
+            sb.append(code(TemplateUtil.publicNameOf(r.cmd)));
+        }
+        return sb.toString();
+    }
+
+    /** Aliases of a command as a comma list of inline code spans. */
+    static String aliases(JTLEntity cmd) {
+        StringBuilder sb = new StringBuilder();
+        for (String a : TemplateUtil.aliasesOf(cmd)) {
+            if (sb.length() > 0) sb.append(", ");
+            sb.append(code(a));
+        }
+        return sb.toString();
+    }
+
+    /** One row of a tool's parameter table: name (first_argument marked positional), type, required, default, description. */
+    static String paramRow(JTLEntity cmd, JTLEntity p) throws Exception {
+        String def = p.param(3);
+        return "| " + code(p.param(0)) + ("first_argument".equals(p.name) ? " (positional)" : "") + " | " + md(OverviewUtil.paramType(cmd, p))
+            + " | " + ("true".equals(p.param(2)) ? "yes" : "no") + " | " + (def == null || def.isEmpty() ? "-" : code(def))
+            + " | " + md(p.param(4)) + " |";
+    }
+}

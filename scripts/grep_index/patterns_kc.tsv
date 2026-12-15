@@ -1,0 +1,29 @@
+# id<TAB>flags<TAB>pattern ; kernel 7.0.6 + CGAL 6.2.1 (108k files, 1.17 GB); default limit 50 like an agent call
+k_rx_rare	-	kmalloc_node
+k_fx_rare	fixed	kmalloc_node
+k_cnt_rare	count	kmalloc_node
+k_rx_nohit	-	zzqx_nosuch_ident
+k_fx_nohit	fixed	zzqx_nosuch_ident
+k_rx_veryrare	-	kvmalloc_node_noprof
+k_rx_common	-	spin_lock_irqsave
+k_cnt_common	count	spin_lock_irqsave
+k_rx_word	-	return
+k_cnt_word	fixed,count	return
+k_rx_lit	-	TODO\(security\)
+k_rx_lit2	-	copy_from_user\(.*sizeof
+k_rx_nolit	-	[A-Z]{4}_[0-9]{4}_[A-Z]
+k_rx_alt	-	kmalloc_node|kzalloc_node
+k_ic_rare	ic	kmalloc_node
+k_cnt_ic	ic,count	kmalloc_node
+k_ic_nohit	ic	zzqx_nosuch_ident
+k_ml_rare	fixed	MODULE_LICENSE("GPL");\nMODULE_AUTHOR("Linus
+k_cnt_ml	fixed,count	#include <linux/module.h>\n#include <linux/slab.h>
+k_src_rare	source=linux	kmalloc_node
+k_src_nohit	source=cgal	kmalloc_node
+k_ext_rare	ext=.h,count	kmalloc_node
+k_sym_scope	fixed,count	CGAL::Exact_predicates_exact_constructions_kernel
+k_sym_arrow	fixed,count	->ops->ndo_open
+k_sym_init	count	__init_or_module
+k_nonascii	fixed,count	Lüssing
+k_short	fixed	fd
+k_cnt_rx_lit	count	TODO\(security\)

@@ -1,0 +1,103 @@
+// @file_purpose Command group "Sources": JTL definitions of its commands (see commands/README.md for the format)
+// @keywords add_source remove_source change_source list_sources refresh refresh_all max_file_kb
+// The merge step of ./run.sh generate concatenates all commands/groups/*.def (sorted by file name) into build/generated/commands.def.
+
+group(sources, "Sources")
+{
+    command(add_source)
+    {
+        lane(exclusive)
+        class(AddSourceCommand)
+        public_name(source_add)
+        description("Add a NEW source/project: index a directory into SQLite + Meilisearch for the first time")
+        keywords("add source project index walk chunk Meilisearch sync")
+        first_argument(dir, path, true, "", "Root directory of the repo/corpus to index")
+        param(source, string, true, "", "Name for the new source/project (must not already exist)")
+        param(max_file_kb, integer, false, "", "Skip files larger than this size in KB (0 = no limit). Remembered per source: omit it to reuse the source's stored limit (512 if none was ever given)")
+        param(description, string, false, "", "Optional free-text description of what the source contains (max 300 characters); shown by {{list_sources}}")
+        param(h_language, string, false, "", "Language of the source's .h files: c (default when unset) or cpp; stored per source")
+        param(skip_index, boolean, false, false, "Only register the source (name, root directory, size limit, description); index nothing now - run {{refresh}} --source <name> or let auto-refresh do it later")
+    }
+
+    command(add_git_repo)
+    {
+        lane(exclusive)
+        class(AddGitRepoCommand)
+        public_name(source_add_git)
+        description("Clone a git repository, register it as a source, schedule its auto-refresh (git pull) and index it, in one step")
+        keywords("add git repo clone checkout url branch source auto_refresh cron interval refresh")
+        first_argument(url, string, true, "", "Repository URL (https, ssh, file:// or a local path)")
+        param(branch, string, false, "", "Branch or tag to check out (git clone --branch); default: the remote's default branch")
+        param(cron, string, false, "", "Auto-refresh schedule as 5-field cron expression or @hourly/@daily/...; not together with interval; default @daily when neither is given")
+        param(interval, integer, false, "", "Auto-refresh schedule in seconds between refreshes (>= 60); not together with cron")
+        param(source, string, false, "", "Source name; default: repository name from the URL without .git (must not already exist)")
+        param(depth, integer, false, "", "Shallow clone depth; default full clone")
+        param(max_file_kb, integer, false, "", "Skip files larger than this size in KB (0 = no limit); passed to {{add_source}}")
+        param(description, string, false, "", "Optional free-text description of the source (max 300 characters); passed to {{add_source}}")
+        param(h_language, string, false, "", "Language of the source's .h files: c (default when unset) or cpp; passed to {{add_source}}")
+        param(dir, path, false, "", "Checkout base folder for this call (the clone goes to <dir>/<source>); overrides the config key git_checkout_dir")
+        param(skip_refresh, boolean, false, false, "Clone, register and schedule, but do not run the first refresh now")
+    }
+
+    command(remove_source)
+    {
+        lane(exclusive)
+        class(RemoveSourceCommand)
+        public_name(source_remove)
+        //mcp_tool(true)
+        description("Delete an entire indexed source (all its files, chunks, FTS rows, and Meili docs) in one step")
+        keywords("remove delete source project bulk chunks nodes")
+        first_argument(source, string, true, "", "Name of the source/project to remove entirely")
+    }
+
+    command(change_source)
+    {
+        lane(exclusive)
+        class(ChangeSourceCommand)
+        public_name(source_set)
+        description("Change a source's name, root path, max file size, description or .h language, keeping derived data consistent")
+        keywords("change source rename path max_file_kb description project edit")
+        first_argument(source, string, true, "", "Current name of the source/project to change")
+        param(name, string, false, "", "New name for the source/project (must not already exist, no '/')")
+        param(path, string, false, "", "New filesystem root directory of the source (must exist); run {{refresh}} afterwards")
+        param(max_file_kb, integer, false, "", "New stored size limit in KB for the source (0 = no limit)")
+        param(description, string, false, "", "New description of the source (max 300 characters; empty text clears it)")
+        param(h_language, string, false, "", "Language of the source's .h files: c or cpp (empty value clears it, which means c)")
+    }
+
+    command(list_sources)
+    {
+        lane(read)
+        class(ListSourcesCommand)
+        public_name(source_list)
+        mcp_tool(true)
+        mcp_description("List indexed sources; pass a name as source to search.")
+        mcp_sibling("To search content use {{search}}(query).")
+        description("List all indexed sources with name and description; pass --detailed for path, revision, recursive flag, size limit and .h language")
+        keywords("list sources repos projects description paths revision inventory")
+        param(detailed, boolean, false, false, "Also show path, revision, recursive flag, size limit and .h language for each source")
+    }
+
+    command(refresh)
+    {
+        lane(exclusive)
+        class(RefreshCommand)
+        public_name(refresh)
+        description("Update an indexed source (or create one with --dir): add new files, re-chunk changed, prune deleted, skip unchanged")
+        keywords("refresh update reconcile mtime walk chunks prune Meilisearch folder scoped")
+        param(source, string, false, "", "Project/source name (required; use {{refresh_all}} for every source, {{list_sources}} to see the names)")
+        param(dir, path, false, "", "Root directory to walk; required the first time a source is indexed (it creates the source), optional afterwards - read from the database")
+        param(max_file_kb, integer, false, "", "Skip files larger than this size in KB (0 = no limit). Remembered per source: omit it to reuse the source's stored limit (512 if none was ever given)")
+        param(folder, string, false, "", "Subfolder of the source root to scope this refresh to (relative path under the source; empty = whole source)")
+    }
+
+    command(refresh_all)
+    {
+        lane(exclusive)
+        class(RefreshAllCommand)
+        public_name(refresh_all)
+        description("Run {{refresh}} for every indexed source, reusing each source's stored directory path")
+        keywords("refresh batch iterate all sources update reconcile")
+        param(max_file_kb, integer, false, "", "Skip files larger than this size in KB (0 = no limit). Remembered per source: omit it to reuse the source's stored limit (512 if none was ever given)")
+    }
+}

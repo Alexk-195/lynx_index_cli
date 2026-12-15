@@ -1,0 +1,97 @@
+@<
+// @file_purpose JTL template -- generates docs/mcp_tools_overview.tex, a LaTeX overview of the MCP tools and their parameters.
+// Same tool selection and order as mcp_tools.jtl (every command with mcp_tool(true), in group-file order = tools/list order).
+// Deterministic on purpose: no date and no version number, so the checked-in file only changes when a .def changes.
+// Titles and the summary show the PUBLIC name (ticket 3052); the \label keys (tool:<name>) stay on the internal entity name (invisible, stable).
+// PDF: ./run.sh mcp-overview-pdf (xelatex), not part of generate.
+JTLEntity root = entity;
+file("docs/mcp_tools_overview.tex");
+disable_backup();
+List<TemplateUtil.CmdRef> tools = new ArrayList<>();
+for (TemplateUtil.CmdRef ref : TemplateUtil.allCommands(root)) {
+    if (OverviewUtil.isMcpTool(ref.cmd)) tools.add(ref);
+}
+@>
+% @file_purpose Generated LaTeX overview of the MCP tools and their parameters (tools/list order), one subsection per tool.
+% Generated from commands/groups/*.def by commands/mcp_tools_overview.jtl. Do not edit manually -- regenerate with: ./run.sh generate
+% Build the PDF with: ./run.sh mcp-overview-pdf (needs xelatex; output build/mcp_tools_overview.pdf)
+\documentclass[10pt,a4paper]{article}
+\usepackage{fontspec}
+\usepackage{lmodern}
+\usepackage[a4paper,margin=2cm]{geometry}
+\usepackage{microtype}
+\usepackage{array}
+\usepackage{longtable}
+\usepackage{booktabs}
+\usepackage[colorlinks=true,linkcolor=blue!50!black,urlcolor=blue!50!black]{hyperref}
+\usepackage{xcolor}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{0.5em}
+\setlength{\tabcolsep}{4pt}
+\setlength{\emergencystretch}{3em}
+\renewcommand{\arraystretch}{1.15}
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+\hypersetup{pdftitle={lynx\_index MCP tools overview},pdfauthor={generated from commands/groups/*.def}}
+
+\title{lynx\_index MCP tools overview}
+\author{Generated from \texttt{commands/groups/*.def}}
+\date{}
+
+\begin{document}
+\maketitle
+
+This document lists the @[tools.size()]@ MCP tools of lynx\_index in the order of \texttt{tools/list}, with their parameters.
+It is generated from \texttt{commands/groups/*.def}; the hand-written reference is \texttt{docs/mcp\_tools.md}.
+
+\tableofcontents
+
+\section{Summary}
+
+\begin{longtable}{L{3.3cm} L{2.0cm} L{10.0cm}}
+\toprule
+\textbf{Tool} & \textbf{Group} & \textbf{Purpose} \\
+\midrule
+\endhead
+@for (TemplateUtil.CmdRef t : tools) {
+\hyperref[tool:@[t.cmd.param(0)]@]{\texttt{@[OverviewUtil.tex(TemplateUtil.publicNameOf(t.cmd))]@}} & @[OverviewUtil.tex(t.groupTitle)]@ & @[OverviewUtil.tex(OverviewUtil.purposeShort(t.cmd))]@ \\
+@}
+\bottomrule
+\end{longtable}
+
+\section{Tools}
+@for (TemplateUtil.CmdRef t : tools) {
+
+\subsection{\texttt{@[OverviewUtil.tex(TemplateUtil.publicNameOf(t.cmd))]@}}\label{tool:@[t.cmd.param(0)]@}
+
+\textbf{Group:} @[OverviewUtil.tex(t.groupTitle)]@
+@if (!TemplateUtil.aliasesOf(t.cmd).isEmpty()) {
+
+\textbf{Aliases:} @[OverviewUtil.aliases(t.cmd)]@ (accepted by \texttt{tools/call}; \texttt{tools/list} shows the canonical name)
+@}
+
+@[OverviewUtil.tex(OverviewUtil.mcpText(t.cmd))]@
+@if (t.cmd.hasChild("mcp_sibling")) {
+
+\textit{See also:} @[OverviewUtil.tex(t.cmd.child("mcp_sibling").param(0))]@
+@}
+@if (OverviewUtil.hasParams(t.cmd)) {
+
+\begin{longtable}{L{3.2cm} L{1.7cm} L{1.6cm} L{1.6cm} L{7.4cm}}
+\toprule
+\textbf{Parameter} & \textbf{Type} & \textbf{Required} & \textbf{Default} & \textbf{Description} \\
+\midrule
+\endhead
+@for (JTLEntity p : t.cmd.children) {
+@if (OverviewUtil.isParam(p)) {
+@[OverviewUtil.paramRow(t.cmd, p)]@
+@}
+@}
+\bottomrule
+\end{longtable}
+@} else {
+
+This tool takes no parameters.
+@}
+@}
+
+\end{document}

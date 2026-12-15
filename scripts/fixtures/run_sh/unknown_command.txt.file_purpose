@@ -1,0 +1,1 @@
+Fixture: golden stdout+stderr of './run.sh <unknown command>' (red message plus help text, exit code 1), compared by test_run_sh.py.

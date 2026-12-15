@@ -1,0 +1,34 @@
+ ◆ lynx_index   F1 Help   F2 Search   F3 Sources   F4 MCP log   F5 Tasks                                        v2.11.0
+  read_lines                         - Return the exact text of a known line range of an indexed file (path + start_line
+ + end_line); use it when you already know the lines, e.g. from grep or find_files. For a search hit, prefer read_chunk
+with its chunk id. Path must be project-prefixed (e.g. linux/fs/read_file.c)
+  recent                             - List recently modified indexed files, newest first, with mtime and size
+  refresh                            - Update an indexed source (or create one with --dir): add new files, re-chunk chan
+ged, prune deleted, skip unchanged
+  refresh_all                        - Run refresh for every indexed source, reusing each source's stored directory path
+  reindex                            - Push SQLite chunks to Meilisearch; creates/configures the index and reflects dele
+tions
+  remove_source                      - Delete an entire indexed source (all its files, chunks, FTS rows, and Meili docs)
+ in one step
+  search                             - Full-text search over indexed content; returns ranked hits with chunk id, project
+-prefixed path (e.g. linux/fs/read_file.c), and line range for drill-down via read_chunk or read_lines
+  search_with_question               - Keyword search whose hits are filtered by AI relevance to a question (external LLM
+); returns only chunks that help answer the question, each with a relevance score. Optional: needs an API key,
+otherwise returns an error
+  set_mode                           - Switch output mode for the session (default|plain)
+  set_summary                        - Store an externally-authored summary for a node, or bulk-load from a sidecar file
+  status                             - Single health/diagnostics command: environment checks (PASS/WARN/FAIL), database,
+ sources, Meilisearch sync, auto-refresh; opt-in --details and --tables
+  summary                            - Return the precomputed purpose summary for a node (externally provided; generatio
+n is out of scope)
+  verify                             - Confirm Meilisearch doc count matches SQLite chunk count per source
+  version                            - Print the application version
+  write_config                       - Export current configuration to a JSON file
+  help                               - Show all commands
+  help <cmd>                         - Show help for command
+  exit                               - Exit
+
+qq command qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq
+> type a command (Tab completes, Up/Down history, Ctrl+R search, F1 help)
+ Search  Ctrl+C quit  PgUp/PgDn scroll  Tab complete                                  mcp :18765 x db: h.db x 0 sources
+F1 Help F2 Search F3 Sources F4 MCP F5 Tasks F9 Menu F10 Exit

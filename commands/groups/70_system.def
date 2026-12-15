@@ -1,0 +1,93 @@
+// @file_purpose Command group "System": JTL definitions of its commands (see commands/README.md for the format)
+// @keywords version help status set_mode write_config db_query eval golden sqlite3 health doctor
+// The merge step of ./run.sh generate concatenates all commands/groups/*.def (sorted by file name) into build/generated/commands.def.
+
+group(system, "System")
+{
+    command(version)
+    {
+        lane(read)
+        class(VersionCommand)
+        public_name(version)
+        mcp_tool(true)
+        mcp_description("Print the application version.")
+        description("Print the application version")
+        keywords("version release application info build")
+    }
+
+    command(help)
+    {
+        lane(read)
+        class(HelpCommand)
+        public_name(help)
+        mcp_tool(true)
+        mcp_description("Quick reference: tools, path format, workflow, source rules. skill=true: the full lynx-search skill (SKILL.md). reports=true: guide for writing reports. topic=<name>: a detail topic (problems, limits, results, ...).")
+        description("Return a compact quick-reference: tools, project-prefixed path format, {{search}}->{{read_file_lines}} workflow, source parameter rules, and valid sort fields; --skill true returns the full lynx-search agent skill (SKILL.md); --reports true returns the guide for writing reports (docs/reports.md); --topic <name> returns one help topic of the skill details (docs/help_topics.md)")
+        param(skill, boolean, false, false, "Return the full lynx-search agent skill (SKILL.md, verbatim, YAML front matter included) instead of the quick reference")
+        param(reports, boolean, false, false, "Return the guide for writing reports (docs/reports.md, verbatim): views and columns, parameters, limits, what is rejected, examples, performance tips")
+        param(topic, string, false, "", "Return one help topic (the details the lynx-search skill leaves out): problems, limits, exact-text, structure, results, uids, migration; an unknown name lists the topics")
+        keywords("help reference documentation guide quick-reference usage")
+    }
+
+    command(status)
+    {
+        lane(read)
+        class(StatusCommand)
+        public_name(status)
+        mcp_tool(true)
+        mcp_description("Health check: environment, database, sources, Meilisearch sync.")
+        description("Single health/diagnostics command: environment checks (PASS/WARN/FAIL), database, sources, Meilisearch sync, auto-refresh; opt-in --details and --tables")
+        keywords("status health doctor diagnose checks dashboard database schema Meilisearch sync auto-refresh schedule tables row counts node types index states")
+        param(source, string, false, "", "Scope the source list and sync comparison to one or a CSV subset of sources (omit = all)")
+        param(details, boolean, false, false, "Also show SQLite version, source paths, node types and index states")
+        param(tables, boolean, false, false, "Also list every application table with its row count (capped, fast)")
+        param(exact, boolean, false, false, "With --tables: exact COUNT(*) per table instead of capped counts (slow on huge DBs)")
+        param(json, boolean, false, false, "Print the facts as one JSON object instead of text (version, database, checks, config, sync, elements, auto-refresh; same exit code)")
+    }
+
+    command(set_mode)
+    {
+        lane(read)
+        class(SetModeCommand)
+        public_name(set_mode)
+        description("Switch output mode for the session (default|plain)")
+        keywords("mode output format plain ANSI color decorator")
+        first_argument(mode, string, true, "", "Output mode: default or plain")
+    }
+
+    command(write_config)
+    {
+        lane(exclusive)
+        class(WriteConfigCommand)
+        public_name(write_config)
+        description("Export current configuration to a JSON file")
+        keywords("write config export JSON configuration settings")
+        param(output, path, false, "", "Output file path for the configuration JSON (omit = configuration.json)")
+    }
+
+    command(db_query)
+    {
+        lane(read)
+        class(DbQueryCommand)
+        public_name(db_query)
+        mcp_tool(false)
+        description("Read-only SQL: a single SELECT over the index database (sources, files, chunks, structural elements) as a text table; row limit and timeout apply")
+        keywords("database SQL query SELECT read-only Sqlite3 elements nodes structure table results")
+        first_argument(sql, string, true, "", "One SELECT or WITH ... SELECT statement")
+        param(limit, integer, false, 200, "Maximum rows returned (default 200, hard cap 1000); the footer says when it cut the result")
+    }
+
+    command(eval)
+    {
+        lane(exclusive)
+        class(EvalCommand)
+        public_name(eval)
+        description("Run retrieval eval harness: score search hits against the golden eval set")
+        keywords("eval evaluation retrieval scoring harness golden answers")
+        param(source, string, false, "", "Source/project name to filter search; overrides the eval file's 'Source project' header (default: header of each file, else linux)")
+        param(eval_file, string, false, "eval_sets", "Eval file, comma-separated list of files, or a directory of *.md eval files (default: eval_sets, all committed sets); per-file and aggregate results are reported")
+        param(repeat, integer, false, 1, "Run each eval file N times and report mean/min/max/std of Hit@k and MRR")
+        param(keywords, boolean, false, true, "Use the eval file's optional Keywords column as the Meili query when present (default true; false = query text only, as before ticket 1630)")
+        param(json, boolean, false, false, "Emit machine-readable JSON output")
+    }
+}

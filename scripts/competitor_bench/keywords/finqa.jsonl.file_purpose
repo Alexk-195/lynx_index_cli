@@ -1,0 +1,1 @@
+Frozen agent-written search keywords (id and a short keyword string per FinQA question, 300 lines) for the competitor benchmark's agent_keywords form, read by bench.py.

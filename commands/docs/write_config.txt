@@ -1,0 +1,2 @@
+Exports the current configuration (from the loaded config file or defaults) to a JSON file. Useful for creating config templates, documenting current settings, or backing up configuration before changes.
+If --output is not provided, writes to the default config filename (configuration.json). Use --output to write to a custom path.

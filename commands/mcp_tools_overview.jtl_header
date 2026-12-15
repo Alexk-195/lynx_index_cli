@@ -1,0 +1,130 @@
+/** @file_purpose mcp_tools_overview.jtl_header: LaTeX escape and formatting helpers for mcp_tools_overview.jtl.
+ *  Declared here so we can use ordinary Java (multi-statement methods, return, if/else) without hitting JTL's _line(N)
+ *  injection. This file is copied verbatim into the generated (intermediate) Java file. */
+final class OverviewUtil {
+
+    /**
+     * Escapes text for LaTeX (xelatex/lualatex, UTF-8): the specials & % $ # _ { } ~ ^ \ and the characters that
+     * misbehave in text mode (< > | quotes, backtick, double hyphen). Arrows, comparison signs and similar become math
+     * commands, a non-breaking space becomes ~, line breaks become spaces. Other characters (em dash, typographic
+     * quotes, accented letters) pass through unchanged because the document uses fontspec (UTF-8).
+     */
+    static String tex(String s) {
+        if (s == null) return "";
+        StringBuilder sb = new StringBuilder(s.length() + 16);
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            switch (c) {
+                case '\\': sb.append("\\textbackslash{}"); break;
+                case '&': sb.append("\\&"); break;
+                case '%': sb.append("\\%"); break;
+                case '$': sb.append("\\$"); break;
+                case '#': sb.append("\\#"); break;
+                case '_': sb.append("\\_"); break;
+                case '{': sb.append("\\{"); break;
+                case '}': sb.append("\\}"); break;
+                case '~': sb.append("\\textasciitilde{}"); break;
+                case '^': sb.append("\\textasciicircum{}"); break;
+                case '<': sb.append("\\textless{}"); break;
+                case '>': sb.append("\\textgreater{}"); break;
+                case '|': sb.append("\\textbar{}"); break;
+                case '"': sb.append("\\textquotedbl{}"); break;
+                case '\'': sb.append("\\textquotesingle{}"); break;
+                case '`': sb.append("\\textasciigrave{}"); break;
+                case '-': sb.append(i + 1 < s.length() && s.charAt(i + 1) == '-' ? "-{}" : "-"); break;
+                case ' ': case ' ': sb.append('~'); break;
+                case '\r': case '\n': case '\t': sb.append(' '); break;
+                case '→': sb.append("\\ensuremath{\\rightarrow}"); break;
+                case '←': sb.append("\\ensuremath{\\leftarrow}"); break;
+                case '↔': sb.append("\\ensuremath{\\leftrightarrow}"); break;
+                case '⇒': sb.append("\\ensuremath{\\Rightarrow}"); break;
+                case '≤': sb.append("\\ensuremath{\\leq}"); break;
+                case '≥': sb.append("\\ensuremath{\\geq}"); break;
+                case '≠': sb.append("\\ensuremath{\\neq}"); break;
+                case '≈': sb.append("\\ensuremath{\\approx}"); break;
+                case '×': sb.append("\\ensuremath{\\times}"); break;
+                case '…': sb.append("\\ldots{}"); break;
+                default: sb.append(c);
+            }
+        }
+        return sb.toString().trim();
+    }
+
+    /** Monospace text (names, defaults) that may break after an underscore, slash or dot. */
+    static String code(String s) {
+        String t = tex(s).replace("\\_", "\\_\\allowbreak{}").replace("/", "/\\allowbreak{}");
+        return "\\texttt{" + t + "}";
+    }
+
+    /** True for a command with an active mcp_tool(true). */
+    static boolean isMcpTool(JTLEntity cmd) throws Exception {
+        return cmd.hasChild("mcp_tool") && "true".equals(cmd.child("mcp_tool").param(0));
+    }
+
+    /** The full one-line description of a command: its description(...) entity, else its mcp_description(...). */
+    static String purpose(JTLEntity cmd) throws Exception {
+        if (cmd.hasChild("description")) return cmd.child("description").param(0);
+        return cmd.hasChild("mcp_description") ? cmd.child("mcp_description").param(0) : "";
+    }
+
+    /** Purpose for the summary table: the description up to its first semicolon, cut at a word boundary after 140 characters. */
+    static String purposeShort(JTLEntity cmd) throws Exception {
+        String p = purpose(cmd);
+        int semi = p.indexOf(';');
+        p = (semi > 0 ? p.substring(0, semi) : p).trim();
+        if (p.length() > 140) {
+            int sp = p.lastIndexOf(' ', 140);
+            p = p.substring(0, sp > 0 ? sp : 140).replaceAll("[,:(\\s]+$", "") + " \u2026";
+        }
+        return p;
+    }
+
+    /** The text of a tool's description in the overview: its mcp_description(...), else its one-line purpose. */
+    static String mcpText(JTLEntity cmd) throws Exception {
+        return cmd.hasChild("mcp_description") ? cmd.child("mcp_description").param(0) : purpose(cmd);
+    }
+
+    /** True when the command has at least one first_argument or param entity. */
+    static boolean isParam(JTLEntity c) {
+        return "first_argument".equals(c.name) || "param".equals(c.name);
+    }
+
+    static boolean hasParams(JTLEntity cmd) {
+        for (JTLEntity c : cmd.children) {
+            if (isParam(c)) return true;
+        }
+        return false;
+    }
+
+    /** Aliases joined for display; empty string when none. */
+    static String aliases(JTLEntity cmd) {
+        StringBuilder sb = new StringBuilder();
+        for (String a : TemplateUtil.aliasesOf(cmd)) {
+            if (sb.length() > 0) sb.append(", ");
+            sb.append(code(a));
+        }
+        return sb.toString();
+    }
+
+    /** The type of a parameter as seen in tools/list: integer, boolean, "string | array" for mcp_array_params, else string. */
+    static String paramType(JTLEntity cmd, JTLEntity p) throws Exception {
+        String type = p.param(1);
+        if (cmd.hasChild("mcp_array_params") && cmd.child("mcp_array_params").params.contains(p.param(0))) return "string | array";
+        return "integer".equals(type) || "boolean".equals(type) ? type : "string";
+    }
+
+    /**
+     * One row of the parameter table of a tool: name, type as seen in tools/list (params listed in mcp_array_params
+     * accept string or array), required, default, description. The first_argument is marked positional.
+     */
+    static String paramRow(JTLEntity cmd, JTLEntity p) throws Exception {
+        boolean positional = "first_argument".equals(p.name);
+        String name = p.param(0);
+        String type = paramType(cmd, p);
+        String def = p.param(3);
+        String defCell = def == null || def.isEmpty() ? "--" : code(def);
+        String nameCell = code(name) + (positional ? " {\\scriptsize(positional)}" : "");
+        return nameCell + " & " + tex(type) + " & " + ("true".equals(p.param(2)) ? "yes" : "no")
+            + " & " + defCell + " & " + tex(p.param(4)) + " \\\\";
+    }
+}

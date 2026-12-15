@@ -1,0 +1,3 @@
+Iterates every source currently in the database (see source_list) and reconciles each one exactly as 'refresh' does — same walk, chunk, and Meilisearch sync logic, just applied per source using its stored directory path. New files are indexed, changed files are re-chunked, deleted files are pruned, and unchanged files are skipped, per source.
+
+A source whose stored directory is missing or inaccessible is reported as failed and processing continues with the remaining sources — one bad source does not abort the run. Prints a per-source summary line as each source completes, followed by an aggregate table.

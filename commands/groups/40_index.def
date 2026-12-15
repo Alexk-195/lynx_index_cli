@@ -1,0 +1,88 @@
+// @file_purpose Command group "Index": JTL definitions of its commands (see commands/README.md for the format)
+// @keywords index_file reindex compact grep_index index_remove verify init crc32 hash meilisearch sqlite
+// The merge step of ./run.sh generate concatenates all commands/groups/*.def (sorted by file name) into build/generated/commands.def.
+
+group(index, "Index")
+{
+    command(index_file)
+    {
+        lane(exclusive)
+        class(IndexFileCommand)
+        public_name(index_file)
+        mcp_tool(false)
+        description("Ingest a single file into SQLite and push its chunks to Meilisearch")
+        keywords("index file ingest chunk SQLite Meilisearch push upsert")
+        first_argument(path, path, true, "", "Path to the file to index; must be inside the source's root directory")
+        param(source, string, true, "", "Project/source name (becomes the Meilisearch source facet)")
+        param(type, string, false, "code", "Content type: code|book|example|docs (default: code)")
+        param(version, string, false, "", "Semver string for this file (e.g. 18.2.0); stored on the node and propagated to Meili version_num")
+        param(push, boolean, false, true, "Push the file's chunks to Meilisearch after the SQLite write (default true; pass false for SQLite-only)")
+    }
+
+    command(reindex)
+    {
+        lane(exclusive)
+        class(ReindexCommand)
+        public_name(index_push)
+        description("Push SQLite chunks to Meilisearch; creates/configures the index and reflects deletions")
+        keywords("reindex push chunks Meilisearch sync documents deletions")
+        param(source, string, false, "", "Limit {{reindex}} to this source/project name; omit to {{reindex}} all sources")
+    }
+
+    command(compact)
+    {
+        lane(exclusive)
+        class(CompactCommand)
+        public_name(index_compact)
+        description("Compact the Meilisearch index: rewrite its files down to the used size after bulk loads (search results unchanged)")
+        keywords("compact compaction Meilisearch index size disk freed pages LMDB shrink")
+    }
+
+    command(grep_index)
+    {
+        lane(exclusive)
+        class(GrepIndexCommand)
+        public_name(index_regex)
+        description("Admin of the grep trigram index (CLI only): status, build, drop, merge and verify per source")
+        keywords("grep index trigram sidecar status build drop merge verify pending segments rebuild fix corpus grepidx")
+        first_argument(action, string, true, "", "status | build | drop | merge | verify")
+        param(source, string, false, "", "Limit to this source (omit = all sources)")
+        param(fix, boolean, false, false, "With verify: rebuild the index of every source that fails (default false)")
+        param(deep, boolean, false, false, "With verify: also check every posting list of the segments, a full read of the index (default false)")
+    }
+
+    command(index_remove)
+    {
+        lane(exclusive)
+        class(IndexRemoveCommand)
+        public_name(index_remove)
+        description("Remove an indexed file from SQLite, nodes_fts, and Meilisearch by node path")
+        keywords("remove delete file index chunks FTS nodes Meilisearch")
+        first_argument(path, string, true, "", "Project-prefixed node path to remove (e.g. myproject/src/foo.c)")
+    }
+
+    command(verify)
+    {
+        lane(exclusive)
+        class(VerifyCommand)
+        public_name(index_verify)
+        description("Confirm Meilisearch doc count matches SQLite chunk count per source")
+        keywords("verify Meilisearch SQLite sync count mismatch reindex")
+        param(source, string, false, "", "Scope to one or a CSV subset of sources (omit = all sources)")
+        param(wait, boolean, false, true, "Drain the Meili task queue first (default true); false = immediate snapshot")
+        param(timeout, integer, false, 600, "Timeout in seconds for queue draining (default 600; 0 = infinite)")
+        param(fix, boolean, false, false, "After reporting, reindex mismatched sources and re-verify (default false)")
+    }
+
+    command(init)
+    {
+        lane(exclusive)
+        class(InitCommand)
+        public_name(index_init)
+        //mcp_tool(true)
+        description("Bootstrap a project: ensure the Meilisearch index exists, confirm the database, and optionally scaffold a config file")
+        keywords("init bootstrap project Meilisearch database schema setup")
+        param(config_out, path, false, "", "Optional path to write a starter configuration JSON")
+        param(force, boolean, false, false, "Overwrite the config file at --config_out if it already exists")
+    }
+}

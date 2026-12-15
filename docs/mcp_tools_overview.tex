@@ -1,0 +1,412 @@
+% @file_purpose Generated LaTeX overview of the MCP tools and their parameters (tools/list order), one subsection per tool.
+% Generated from commands/groups/*.def by commands/mcp_tools_overview.jtl. Do not edit manually -- regenerate with: ./run.sh generate
+% Build the PDF with: ./run.sh mcp-overview-pdf (needs xelatex; output build/mcp_tools_overview.pdf)
+\documentclass[10pt,a4paper]{article}
+\usepackage{fontspec}
+\usepackage{lmodern}
+\usepackage[a4paper,margin=2cm]{geometry}
+\usepackage{microtype}
+\usepackage{array}
+\usepackage{longtable}
+\usepackage{booktabs}
+\usepackage[colorlinks=true,linkcolor=blue!50!black,urlcolor=blue!50!black]{hyperref}
+\usepackage{xcolor}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{0.5em}
+\setlength{\tabcolsep}{4pt}
+\setlength{\emergencystretch}{3em}
+\renewcommand{\arraystretch}{1.15}
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+\hypersetup{pdftitle={lynx\_index MCP tools overview},pdfauthor={generated from commands/groups/*.def}}
+
+\title{lynx\_index MCP tools overview}
+\author{Generated from \texttt{commands/groups/*.def}}
+\date{}
+
+\begin{document}
+\maketitle
+
+This document lists the 18 MCP tools of lynx\_index in the order of \texttt{tools/list}, with their parameters.
+It is generated from \texttt{commands/groups/*.def}; the hand-written reference is \texttt{docs/mcp\_tools.md}.
+
+\tableofcontents
+
+\section{Summary}
+
+\begin{longtable}{L{3.3cm} L{2.0cm} L{10.0cm}}
+\toprule
+\textbf{Tool} & \textbf{Group} & \textbf{Purpose} \\
+\midrule
+\endhead
+\hyperref[tool:search]{\texttt{search}} & Search & Full-text search over indexed content \\
+\hyperref[tool:find_files]{\texttt{search\_by\_filename}} & Search & Filename search (substring or * ? wildcards) \\
+\hyperref[tool:find_element]{\texttt{search\_by\_element}} & Search & Find a structural element (class, function, method, field) by simple, partially qualified or qualified name \\
+\hyperref[tool:grep]{\texttt{search\_regex}} & Search & Exact/regex text search, like grep, over indexed file content \\
+\hyperref[tool:recent]{\texttt{search\_recent}} & Search & List recently modified indexed files, newest first, with mtime and size \\
+\hyperref[tool:count]{\texttt{search\_count}} & Search & Count search matches and break them down by source, type, and extension — token-cheap triage before pulling snippets \\
+\hyperref[tool:read_file_lines]{\texttt{read\_file\_lines}} & Read & Read numbered lines of an indexed file by project-prefixed path or UID: a chunk UID (C-..., from search) gives the hit plus context\_lines, a \ldots{} \\
+\hyperref[tool:outline]{\texttt{read\_outline}} & Read & Show the structural table of contents of one indexed file (classes, methods, fields, headings) as an indented tree with line ranges, from \ldots{} \\
+\hyperref[tool:read_element]{\texttt{read\_element}} & Read & Resolve one element (class, function, method, field) by simple, partially qualified or qualified name like search\_by\_element and return its \ldots{} \\
+\hyperref[tool:list_folder]{\texttt{list\_folder}} & Read & Navigate the folder/file graph using project-prefixed paths (e.g. linux or linux/fs) \\
+\hyperref[tool:list_sources]{\texttt{source\_list}} & Sources & List all indexed sources with name and description \\
+\hyperref[tool:report_add]{\texttt{report\_add}} & Reports & Store a named report (one SELECT over v\_files / v\_elements, with description and declared :parameters) \\
+\hyperref[tool:report_list]{\texttt{report\_list}} & Reports & List stored reports (id, name, description, params) \\
+\hyperref[tool:report_run]{\texttt{report\_run}} & Reports & Run a stored report by id or name and print the rows as a text table (row cap and timeout apply) \\
+\hyperref[tool:report_delete]{\texttt{report\_remove}} & Reports & Delete a stored report by id or name \\
+\hyperref[tool:version]{\texttt{version}} & System & Print the application version \\
+\hyperref[tool:help]{\texttt{help}} & System & Return a compact quick-reference: tools, project-prefixed path format, search-\textgreater{}read\_file\_lines workflow, source parameter rules, and valid \ldots{} \\
+\hyperref[tool:status]{\texttt{status}} & System & Single health/diagnostics command: environment checks (PASS/WARN/FAIL), database, sources, Meilisearch sync, auto-refresh \\
+\bottomrule
+\end{longtable}
+
+\section{Tools}
+
+\subsection{\texttt{search}}\label{tool:search}
+
+\textbf{Group:} Search
+
+Keyword search (case-insensitive; case-sensitive content is search\_regex). Hits: UID (chunk), FILE\_UID, IN (element). Next: read\_file\_lines(uid).
+
+\textit{See also:} For a file name use search\_by\_filename(name).
+
+\begin{longtable}{L{3.2cm} L{1.7cm} L{1.6cm} L{1.6cm} L{7.4cm}}
+\toprule
+\textbf{Parameter} & \textbf{Type} & \textbf{Required} & \textbf{Default} & \textbf{Description} \\
+\midrule
+\endhead
+\texttt{query} {\scriptsize(positional)} & string & yes & -- & Full-text search query (typo tolerance on) \\
+\texttt{source} & string \textbar{} array & no & -- & Filter by source/project name — single string \textquotedbl{}linux\textquotedbl{}, comma-separated \textquotedbl{}linux,myrepo\textquotedbl{}, or JSON array [\textquotedbl{}linux\textquotedbl{},\textquotedbl{}myrepo\textquotedbl{}] \\
+\texttt{type} & string & no & -- & Filter by content type: code\textbar{}docs\textbar{}book\textbar{}example (omit = all types) \\
+\texttt{ext} & string & no & -- & Filter by file extension (e.g. .c or .py) \\
+\texttt{date\_\allowbreak{}after} & string & no & -- & Filter: modified on or after this date (ISO 8601 e.g. 2024-01-01 or Unix epoch seconds) \\
+\texttt{date\_\allowbreak{}before} & string & no & -- & Filter: modified on or before this date (ISO 8601 or Unix epoch seconds) \\
+\texttt{sort} & string & no & -- & Sort field:asc or field:desc; valid fields: mtime, size\_bytes, line\_count, version\_num, path\_depth, start\_line (e.g. sort=mtime:desc) \\
+\texttt{limit} & integer & no & \texttt{20} & Maximum number of final results: files if collapse=true, chunks if collapse=false (default 20) \\
+\texttt{max\_\allowbreak{}chunks} & integer & no & \texttt{100} & Chunks fetched from the index before collapsing to files (default 100, max 1000, must be \textgreater{}= limit); ignored when collapse=false. matched\_chunks counts chunks within this window \\
+\texttt{collapse} & boolean & no & \texttt{true} & Collapse results to one (top-ranked) hit per file (default true; pass false for every matching chunk) \\
+\texttt{include\_\allowbreak{}files} & string \textbar{} array & no & -- & Keep only files whose name matches at least one of these globs — string, comma-separated or JSON array; * = any run of characters (also /), ? = one character, no / = filename, with / = whole path (leading directories may be omitted); case-insensitive; combines with the other filters by AND \\
+\texttt{exclude\_\allowbreak{}files} & string \textbar{} array & no & -- & Drop files whose name matches any of these globs (same dialect and input forms as include\_files); exclude wins over include \\
+\texttt{case\_\allowbreak{}sensitive\_\allowbreak{}files} & boolean & no & \texttt{false} & Match include\_files/exclude\_files case-sensitively (default false); content matching stays case-insensitive — use search\_regex for case-sensitive content search \\
+\texttt{facets} & boolean & no & \texttt{true} & Add a line with the matching chunks per source and ext over ALL matches, not only the listed ones (default true; false = no line); act on it with source= or ext=; also the counts without the filters on a weak scoped result (under 3 files) \\
+\bottomrule
+\end{longtable}
+
+\subsection{\texttt{search\_by\_filename}}\label{tool:find_files}
+
+\textbf{Group:} Search
+
+Find files; substring or */? glob (Kconfig*, ??.h). Returns UID, FILENAME, PATH; count=true: counts per source. Next: read\_file\_lines(uid).
+
+\textit{See also:} To search file content use search(query).
+
+\begin{longtable}{L{3.2cm} L{1.7cm} L{1.6cm} L{1.6cm} L{7.4cm}}
+\toprule
+\textbf{Parameter} & \textbf{Type} & \textbf{Required} & \textbf{Default} & \textbf{Description} \\
+\midrule
+\endhead
+\texttt{name} {\scriptsize(positional)} & string & yes & -- & Filename substring, or glob with * (any run of characters) and ? (one character), case-insensitive; a glob matches the whole filename (whole path if it contains \textquotesingle{}/\textquotesingle{}) \\
+\texttt{source} & string \textbar{} array & no & -- & Limit results to this source/project — single string \textquotedbl{}linux\textquotedbl{}, comma-separated \textquotedbl{}linux,myrepo\textquotedbl{}, or JSON array [\textquotedbl{}linux\textquotedbl{},\textquotedbl{}myrepo\textquotedbl{}]; unknown names are an error \\
+\texttt{limit} & integer & no & \texttt{20} & Maximum number of results (default 20, 1 to 1000); ignored with count \\
+\texttt{count} & boolean & no & \texttt{false} & Return only the number of matching files per source plus a total (no paths); limit is ignored \\
+\texttt{detailed} & boolean & no & \texttt{false} & Add columns SIZE (stored bytes) and HASH (stored CRC32, 8 hex digits; - for a skipped file); ignored with count \\
+\bottomrule
+\end{longtable}
+
+\subsection{\texttt{search\_by\_element}}\label{tool:find_element}
+
+\textbf{Group:} Search
+
+Find a class, function, method or field by simple, partial or qualified name (Foo, Foo.bar, a.Foo.bar(int); * wildcard). Prints path:FROM-TO kind name; members=true adds a type\textquotesingle{}s members.
+
+\textit{See also:} Then read\_file\_lines(path, start\_line=FROM, end\_line=TO).
+
+\begin{longtable}{L{3.2cm} L{1.7cm} L{1.6cm} L{1.6cm} L{7.4cm}}
+\toprule
+\textbf{Parameter} & \textbf{Type} & \textbf{Required} & \textbf{Default} & \textbf{Description} \\
+\midrule
+\endhead
+\texttt{name} {\scriptsize(positional)} & string & yes & -- & Simple name (sqlFor), partially qualified (HitElements.sqlFor) or qualified name; . and :: are equivalent; case-sensitive; * is a wildcard; a name with parentheses (sqlFor(int)) matches that exact signature, otherwise all overloads match \\
+\texttt{kind} & string & no & -- & Element kinds: codes (mth,fn) or the words type (cls ifc st enm), callable (mth fn ctor), field (fld prp ev); default every kind except ns (namespace only with kind=ns) \\
+\texttt{source} & string \textbar{} array & no & -- & Filter by source/project name — single string \textquotedbl{}linux\textquotedbl{}, comma-separated \textquotedbl{}linux,myrepo\textquotedbl{}, or JSON array [\textquotedbl{}linux\textquotedbl{},\textquotedbl{}myrepo\textquotedbl{}]; unknown names are an error \\
+\texttt{members} & boolean & no & \texttt{false} & Under each type-like match (class, interface, struct, enum, namespace) list its members one level deep, also Go and Rust methods defined in other files (cap 100 per match) \\
+\texttt{limit} & integer & no & \texttt{20} & Maximum number of matches (default 20, max 200) \\
+\bottomrule
+\end{longtable}
+
+\subsection{\texttt{search\_regex}}\label{tool:grep}
+
+\textbf{Group:} Search
+
+Exact/regex text search, like grep (fixed=true for literals); index-fast for 3+ byte literals, reflects last refresh (index=false scans disk). Rows UID (file), PATH, LINE, MATCH. Next: read\_file\_lines(uid).
+
+\textit{See also:} For ranked keyword search use search(query).
+
+\begin{longtable}{L{3.2cm} L{1.7cm} L{1.6cm} L{1.6cm} L{7.4cm}}
+\toprule
+\textbf{Parameter} & \textbf{Type} & \textbf{Required} & \textbf{Default} & \textbf{Description} \\
+\midrule
+\endhead
+\texttt{pattern} {\scriptsize(positional)} & string & yes & -- & Regular expression (or literal substring with -{}-fixed, which may contain newlines) to match against each line \\
+\texttt{source} & string \textbar{} array & no & -- & Limit to this source/project — single \textquotedbl{}linux\textquotedbl{}, comma-separated \textquotedbl{}linux,myrepo\textquotedbl{}, or JSON array \\
+\texttt{fixed} & boolean & no & \texttt{false} & Treat pattern as a literal substring instead of a regex (may span lines unless -{}-ignore\_case) \\
+\texttt{ignore\_\allowbreak{}case} & boolean & no & \texttt{false} & Case-insensitive matching \\
+\texttt{limit} & integer & no & \texttt{50} & Maximum number of matching lines to return (default 50) \\
+\texttt{ext} & string & no & -- & Filter by file extension (e.g. .c or .py) \\
+\texttt{non\_\allowbreak{}utf8} & boolean & no & \texttt{false} & Also search files that are not valid UTF-8 (default false: skipped and counted) \\
+\texttt{count} & boolean & no & \texttt{false} & Only print per-source and total matching-line counts, no lines (ignores -{}-limit) \\
+\texttt{index} & boolean & no & \texttt{true} & Use the trigram index to pick candidate files (default true); false scans every file on disk, which also finds text in files changed since the last refresh \\
+\texttt{profile} & boolean & no & \texttt{false} & Print the profiling block after the results (default false) \\
+\bottomrule
+\end{longtable}
+
+\subsection{\texttt{search\_recent}}\label{tool:recent}
+
+\textbf{Group:} Search
+
+List recently modified files (UID, MODIFIED, SIZE, PATH), newest first. Next: read\_file\_lines(uid).
+
+\textit{See also:} To read a file use read\_file\_lines(path).
+
+\begin{longtable}{L{3.2cm} L{1.7cm} L{1.6cm} L{1.6cm} L{7.4cm}}
+\toprule
+\textbf{Parameter} & \textbf{Type} & \textbf{Required} & \textbf{Default} & \textbf{Description} \\
+\midrule
+\endhead
+\texttt{source} & string \textbar{} array & no & -- & Limit to this source/project — single \textquotedbl{}linux\textquotedbl{}, comma-separated \textquotedbl{}linux,myrepo\textquotedbl{}, or JSON array \\
+\texttt{limit} & integer & no & \texttt{20} & Maximum number of files to return (default 20) \\
+\bottomrule
+\end{longtable}
+
+\subsection{\texttt{search\_count}}\label{tool:count}
+
+\textbf{Group:} Search
+
+Count matches per source/type/extension, no snippets. Use before search when unsure which source holds a term. Next: search.
+
+\textit{See also:} For the matching chunks use search(query).
+
+\begin{longtable}{L{3.2cm} L{1.7cm} L{1.6cm} L{1.6cm} L{7.4cm}}
+\toprule
+\textbf{Parameter} & \textbf{Type} & \textbf{Required} & \textbf{Default} & \textbf{Description} \\
+\midrule
+\endhead
+\texttt{query} {\scriptsize(positional)} & string & yes & -- & Full-text search query to count matches for \\
+\texttt{source} & string \textbar{} array & no & -- & Filter by source/project — single, comma-separated, or JSON array \\
+\texttt{type} & string & no & -- & Filter by content type: code\textbar{}docs\textbar{}book\textbar{}example \\
+\texttt{ext} & string & no & -- & Filter by file extension (e.g. .c or .py) \\
+\bottomrule
+\end{longtable}
+
+\subsection{\texttt{read\_file\_lines}}\label{tool:read_file_lines}
+
+\textbf{Group:} Read
+
+Read by path or UID: C- = search hit plus context\_lines; F-/path = whole file up to max\_lines, or start\_line/end\_line (start\_line alone: 21 lines).
+
+\begin{longtable}{L{3.2cm} L{1.7cm} L{1.6cm} L{1.6cm} L{7.4cm}}
+\toprule
+\textbf{Parameter} & \textbf{Type} & \textbf{Required} & \textbf{Default} & \textbf{Description} \\
+\midrule
+\endhead
+\texttt{path} {\scriptsize(positional)} & string & no & -- & Project-prefixed file path (e.g. linux/fs/open.c); a prefixed UID (F-..., C-...) given here is used as uid. Give path or uid, not both \\
+\texttt{uid} & string & no & -- & File or folder UID (F-...) or chunk UID (C-..., from search); the prefix is required, a plain number is rejected. Give path or uid, not both \\
+\texttt{start\_\allowbreak{}line} & integer & no & -- & First line (1-based, inclusive, \textgreater{}= 1); without end\_line: 21 lines from here \\
+\texttt{end\_\allowbreak{}line} & integer & no & -- & Last line (1-based, inclusive, \textgreater{}= start\_line, clamped to the file length); without start\_line: the 21 lines ending here \\
+\texttt{max\_\allowbreak{}lines} & integer & no & \texttt{500} & Maximum number of lines printed on every route (default 500; 0 = no limit) \\
+\texttt{context\_\allowbreak{}lines} & integer & no & -- & Lines added above and below the chunk or the explicit range (default 10 around a chunk without range, else 0; ignored for the whole file) \\
+\texttt{print\_\allowbreak{}line\_\allowbreak{}numbers} & boolean & no & \texttt{true} & Prefix every line with its 1-based line number, e.g. \textquotesingle{}120: text\textquotesingle{} (default true; pass false for raw text) \\
+\bottomrule
+\end{longtable}
+
+\subsection{\texttt{read\_outline}}\label{tool:outline}
+
+\textbf{Group:} Read
+
+Structure of one file by PATH or UID as an indented tree: kind name START-END per class, method, field. Cheaper than reading the file; then read\_file\_lines. Options: depth, kind, doc, limit.
+
+\textit{See also:} Then read\_file\_lines(path, start\_line=START, end\_line=END) for one element; search\_by\_element(name) to find it by name.
+
+\begin{longtable}{L{3.2cm} L{1.7cm} L{1.6cm} L{1.6cm} L{7.4cm}}
+\toprule
+\textbf{Parameter} & \textbf{Type} & \textbf{Required} & \textbf{Default} & \textbf{Description} \\
+\midrule
+\endhead
+\texttt{path} {\scriptsize(positional)} & string & no & -- & Project-prefixed node path (e.g. lynx/lynxindex/HitElements.java) — use paths from search or search\_by\_filename; give path or uid \\
+\texttt{uid} & string & no & -- & Alternative to path: file UID (F-..., as printed by search\_by\_filename, list\_folder or read\_file\_lines) or a plain file number; a chunk UID (C-...) from search reads its file and says so in a Hint line first. Give path or uid \\
+\texttt{depth} & integer & no & -- & Maximum depth shown (0 = only the top level; default: all levels) \\
+\texttt{kind} & string & no & -- & Only these kinds: codes (mth,fn) or the words type (cls ifc st enm), callable (mth fn ctor), field (fld prp ev); a hidden parent is replaced by its children \\
+\texttt{doc} & boolean & no & \texttt{false} & Append the first line of each element\textquotesingle{}s doc comment (at most 80 characters) \\
+\texttt{limit} & integer & no & \texttt{300} & Maximum number of lines (default 300, max 1000) \\
+\bottomrule
+\end{longtable}
+
+\subsection{\texttt{read\_element}}\label{tool:read_element}
+
+\textbf{Group:} Read
+
+Read one class, function or method by NAME with its doc comment and line numbers, in one call. Several matches: candidates are listed; pass path.
+
+\textit{See also:} For a plain range use read\_file\_lines.
+
+\begin{longtable}{L{3.2cm} L{1.7cm} L{1.6cm} L{1.6cm} L{7.4cm}}
+\toprule
+\textbf{Parameter} & \textbf{Type} & \textbf{Required} & \textbf{Default} & \textbf{Description} \\
+\midrule
+\endhead
+\texttt{name} {\scriptsize(positional)} & string & yes & -- & Simple name (sqlFor), partially qualified (HitElements.sqlFor) or qualified name; . and :: are equivalent; case-sensitive; * is a wildcard; a name with parentheses (sqlFor(int)) matches that exact signature, otherwise all overloads match \\
+\texttt{path} & string & no & -- & Only elements of this exact project-prefixed file path (e.g. lynx/lynxindex/HitElements.java); use it when several elements match \\
+\texttt{uid} & string & no & -- & Alternative to path: restrict to the file with this UID (F-...) or plain file number; a chunk UID (C-...) uses the chunk\textquotesingle{}s file and says so in a Hint line first; a folder is an error \\
+\texttt{kind} & string & no & -- & Element kinds: codes (mth,fn) or the words type (cls ifc st enm), callable (mth fn ctor), field (fld prp ev); default every kind except ns (namespace only with kind=ns) \\
+\texttt{source} & string & no & -- & Filter by source/project name — single string \textquotedbl{}linux\textquotedbl{}, comma-separated \textquotedbl{}linux,myrepo\textquotedbl{}, or JSON array [\textquotedbl{}linux\textquotedbl{},\textquotedbl{}myrepo\textquotedbl{}]; unknown names are an error \\
+\texttt{max\_\allowbreak{}lines} & integer & no & \texttt{150} & Maximum number of lines (default 150, max 1000); a longer element is cut with a footer \\
+\texttt{print\_\allowbreak{}line\_\allowbreak{}numbers} & boolean & no & \texttt{true} & Prefix every line with its 1-based line number (default true); false prints the raw lines \\
+\bottomrule
+\end{longtable}
+
+\subsection{\texttt{list\_folder}}\label{tool:list_folder}
+
+\textbf{Group:} Read
+
+List folders and files under PATH or a source root. Next: read\_file\_lines.
+
+\textit{See also:} To find a file by name use search\_by\_filename(name).
+
+\begin{longtable}{L{3.2cm} L{1.7cm} L{1.6cm} L{1.6cm} L{7.4cm}}
+\toprule
+\textbf{Parameter} & \textbf{Type} & \textbf{Required} & \textbf{Default} & \textbf{Description} \\
+\midrule
+\endhead
+\texttt{path} {\scriptsize(positional)} & string & no & -- & Project-prefixed path to explore (e.g. linux or linux/fs); omit to start at source root \\
+\texttt{source} & string & no & -- & Project/source name (single string only); required when no path and no uid is given \\
+\texttt{uid} & string & no & -- & Alternative to path: UID (F-...) of a folder or file, or a plain number; a chunk UID (C-...) uses the chunk\textquotesingle{}s file and says so in a Hint line first \\
+\texttt{depth} & integer & no & \texttt{1} & Depth of subtree to show (default 1) \\
+\bottomrule
+\end{longtable}
+
+\subsection{\texttt{source\_list}}\label{tool:list_sources}
+
+\textbf{Group:} Sources
+
+List indexed sources; pass a name as source to search.
+
+\textit{See also:} To search content use search(query).
+
+\begin{longtable}{L{3.2cm} L{1.7cm} L{1.6cm} L{1.6cm} L{7.4cm}}
+\toprule
+\textbf{Parameter} & \textbf{Type} & \textbf{Required} & \textbf{Default} & \textbf{Description} \\
+\midrule
+\endhead
+\texttt{detailed} & boolean & no & \texttt{false} & Also show path, revision, recursive flag, size limit and .h language for each source \\
+\bottomrule
+\end{longtable}
+
+\subsection{\texttt{report\_add}}\label{tool:report_add}
+
+\textbf{Group:} Reports
+
+Store a named report: one SELECT over the views v\_files and v\_elements only (columns: help(reports=true)). Rejected at once with a reason. Values as :name parameters declared in params (name or name:int).
+
+\begin{longtable}{L{3.2cm} L{1.7cm} L{1.6cm} L{1.6cm} L{7.4cm}}
+\toprule
+\textbf{Parameter} & \textbf{Type} & \textbf{Required} & \textbf{Default} & \textbf{Description} \\
+\midrule
+\endhead
+\texttt{name} {\scriptsize(positional)} & string & yes & -- & Report name: [a-z][a-z0-9\_-]*, at most 64 characters, unique \\
+\texttt{description} & string & yes & -- & What the report answers (at most 300 characters) \\
+\texttt{sql} & string & yes & -- & One SELECT or WITH ... SELECT that reads only v\_files and v\_elements; values as :name parameters \\
+\texttt{params} & string & no & -- & Declared parameters, comma separated: name or name:int or name:real (default type text); each must be used as :name in the SQL \\
+\bottomrule
+\end{longtable}
+
+\subsection{\texttt{report\_list}}\label{tool:report_list}
+
+\textbf{Group:} Reports
+
+List stored reports: id, name, description, declared params (sql=true also shows the SQL). Run one with report\_run(id).
+
+\begin{longtable}{L{3.2cm} L{1.7cm} L{1.6cm} L{1.6cm} L{7.4cm}}
+\toprule
+\textbf{Parameter} & \textbf{Type} & \textbf{Required} & \textbf{Default} & \textbf{Description} \\
+\midrule
+\endhead
+\texttt{sql} & boolean & no & \texttt{false} & Also print the SQL of every report \\
+\bottomrule
+\end{longtable}
+
+\subsection{\texttt{report\_run}}\label{tool:report_run}
+
+\textbf{Group:} Reports
+
+Run a stored report by id (or unique name): a text table, 200 rows default, max 1000, 5 s timeout. params: JSON object with a value for every declared parameter, e.g. \{\textquotedbl{}source\textquotedbl{}:\textquotedbl{}linux\textquotedbl{}\}.
+
+\begin{longtable}{L{3.2cm} L{1.7cm} L{1.6cm} L{1.6cm} L{7.4cm}}
+\toprule
+\textbf{Parameter} & \textbf{Type} & \textbf{Required} & \textbf{Default} & \textbf{Description} \\
+\midrule
+\endhead
+\texttt{report} {\scriptsize(positional)} & string & yes & -- & Report id (number) or unique name \\
+\texttt{params} & string & no & -- & JSON object (or name=value,name2=value2 on the CLI) with a value for every declared parameter, e.g. \{\textquotedbl{}source\textquotedbl{}:\textquotedbl{}linux\textquotedbl{},\textquotedbl{}min\_size\textquotedbl{}:1000\} \\
+\texttt{limit} & integer & no & \texttt{200} & Maximum rows returned (default 200, hard cap 1000) \\
+\bottomrule
+\end{longtable}
+
+\subsection{\texttt{report\_remove}}\label{tool:report_delete}
+
+\textbf{Group:} Reports
+
+Delete a stored report by id (or unique name), e.g. to replace a faulty one with report\_add.
+
+\begin{longtable}{L{3.2cm} L{1.7cm} L{1.6cm} L{1.6cm} L{7.4cm}}
+\toprule
+\textbf{Parameter} & \textbf{Type} & \textbf{Required} & \textbf{Default} & \textbf{Description} \\
+\midrule
+\endhead
+\texttt{report} {\scriptsize(positional)} & string & yes & -- & Report id (number) or unique name \\
+\bottomrule
+\end{longtable}
+
+\subsection{\texttt{version}}\label{tool:version}
+
+\textbf{Group:} System
+
+Print the application version.
+
+This tool takes no parameters.
+
+\subsection{\texttt{help}}\label{tool:help}
+
+\textbf{Group:} System
+
+Quick reference: tools, path format, workflow, source rules. skill=true: the full lynx-search skill (SKILL.md). reports=true: guide for writing reports. topic=\textless{}name\textgreater{}: a detail topic (problems, limits, results, ...).
+
+\begin{longtable}{L{3.2cm} L{1.7cm} L{1.6cm} L{1.6cm} L{7.4cm}}
+\toprule
+\textbf{Parameter} & \textbf{Type} & \textbf{Required} & \textbf{Default} & \textbf{Description} \\
+\midrule
+\endhead
+\texttt{skill} & boolean & no & \texttt{false} & Return the full lynx-search agent skill (SKILL.md, verbatim, YAML front matter included) instead of the quick reference \\
+\texttt{reports} & boolean & no & \texttt{false} & Return the guide for writing reports (docs/reports.md, verbatim): views and columns, parameters, limits, what is rejected, examples, performance tips \\
+\texttt{topic} & string & no & -- & Return one help topic (the details the lynx-search skill leaves out): problems, limits, exact-text, structure, results, uids, migration; an unknown name lists the topics \\
+\bottomrule
+\end{longtable}
+
+\subsection{\texttt{status}}\label{tool:status}
+
+\textbf{Group:} System
+
+Health check: environment, database, sources, Meilisearch sync.
+
+\begin{longtable}{L{3.2cm} L{1.7cm} L{1.6cm} L{1.6cm} L{7.4cm}}
+\toprule
+\textbf{Parameter} & \textbf{Type} & \textbf{Required} & \textbf{Default} & \textbf{Description} \\
+\midrule
+\endhead
+\texttt{source} & string & no & -- & Scope the source list and sync comparison to one or a CSV subset of sources (omit = all) \\
+\texttt{details} & boolean & no & \texttt{false} & Also show SQLite version, source paths, node types and index states \\
+\texttt{tables} & boolean & no & \texttt{false} & Also list every application table with its row count (capped, fast) \\
+\texttt{exact} & boolean & no & \texttt{false} & With -{}-tables: exact COUNT(*) per table instead of capped counts (slow on huge DBs) \\
+\texttt{json} & boolean & no & \texttt{false} & Print the facts as one JSON object instead of text (version, database, checks, config, sync, elements, auto-refresh; same exit code) \\
+\bottomrule
+\end{longtable}
+
+\end{document}

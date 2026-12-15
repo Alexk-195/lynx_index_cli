@@ -1,0 +1,55 @@
+@<
+// @file_purpose JTL template -- generates docs/mcp_tools_overview.md, the Markdown list of the MCP tools with their parameters, per command group, plus the CLI-only commands.
+// Same tool selection and order as mcp_tools.jtl and mcp_tools_overview.jtl (every command with mcp_tool(true), group-file order = tools/list order).
+// Uses OverviewUtil (compiled from mcp_tools_overview.jtl_header, so this entry comes after mcp_tools_overview in lynx_index.jtlp) and TemplateUtil.
+// Names are PUBLIC names only (TemplateUtil.publicNameOf; {{entity}} in the def strings is already resolved by allCommands).
+// Deterministic on purpose: no date and no version number, so the checked-in file only changes when a .def changes.
+JTLEntity root = entity;
+file("docs/mcp_tools_overview.md");
+disable_backup();
+java.util.Map<String, List<TemplateUtil.CmdRef>> toolsByGroup = new java.util.LinkedHashMap<>();
+java.util.Map<String, List<TemplateUtil.CmdRef>> cliByGroup = new java.util.LinkedHashMap<>();
+int toolCount = 0;
+for (TemplateUtil.CmdRef ref : TemplateUtil.allCommands(root)) {
+    toolsByGroup.computeIfAbsent(ref.groupTitle, k -> new ArrayList<>());
+    cliByGroup.computeIfAbsent(ref.groupTitle, k -> new ArrayList<>());
+    if (OverviewUtil.isMcpTool(ref.cmd)) { toolsByGroup.get(ref.groupTitle).add(ref); toolCount++; }
+    else cliByGroup.get(ref.groupTitle).add(ref);
+}
+@>
+# MCP tools overview: all @[toolCount]@ tools with their parameters (generated)
+
+Generated from `commands/groups/*.def` by `commands/mcp_tools_overview_md.jtl`. Do not edit manually; regenerate with `./run.sh generate`.
+Tools are listed per command group in the order of `tools/list`. The concepts (UIDs, paths, limits, errors) are in `docs/mcp_tools.md`.
+Parameters marked `(positional)` may be given as the first plain argument on the CLI. Commands that are not MCP tools are named at the end of their group.
+@for (String gt : toolsByGroup.keySet()) {
+
+## @[OverviewMd.md(gt)]@
+@for (TemplateUtil.CmdRef t : toolsByGroup.get(gt)) {
+
+### @[OverviewMd.code(TemplateUtil.publicNameOf(t.cmd))]@
+
+@[OverviewMd.md(OverviewUtil.purposeShort(t.cmd))]@
+@if (!TemplateUtil.aliasesOf(t.cmd).isEmpty()) {
+
+Also accepted by `tools/call`: @[OverviewMd.aliases(t.cmd)]@
+@}
+@if (OverviewUtil.hasParams(t.cmd)) {
+
+| Parameter | Type | Required | Default | Description |
+|-----------|------|----------|---------|-------------|
+@for (JTLEntity p : t.cmd.children) {
+@if (OverviewUtil.isParam(p)) {
+@[OverviewMd.paramRow(t.cmd, p)]@
+@}
+@}
+@} else {
+
+No parameters.
+@}
+@}
+@if (!cliByGroup.get(gt).isEmpty()) {
+
+CLI only: @[OverviewMd.names(cliByGroup.get(gt))]@
+@}
+@}

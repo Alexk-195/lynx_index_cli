@@ -1,0 +1,1 @@
+Deletes one stored report by numeric id or unique name. There is no update command: to change a report, delete it and add it again with report_add.

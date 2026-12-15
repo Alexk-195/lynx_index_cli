@@ -1,0 +1,2 @@
+CLI-only, operator command: not exposed over MCP.
+Deletes one row from the auto_refresh schedule table by its id (see {{auto_refresh_list}}). Removing a row only stops that row's future scheduled refreshes; it does not touch anything already indexed.

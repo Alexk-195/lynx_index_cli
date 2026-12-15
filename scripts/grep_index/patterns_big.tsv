@@ -1,0 +1,29 @@
+# id<TAB>flags<TAB>pattern ; 4x scaled kernel+CGAL corpus (8 sources linux,linux2..4,cgal,cgal2..4; 434k files, 4.67 GB, the size of the owner's 5.3M-chunk DB)
+# unscoped (all sources)
+u_rx_rare	-	kmalloc_node
+u_cnt_rare	count	kmalloc_node
+u_rx_nohit	-	zzqx_nosuch_ident
+u_fx_nohit	fixed	zzqx_nosuch_ident
+u_rx_common	-	spin_lock_irqsave
+u_cnt_common	count	spin_lock_irqsave
+u_rx_word	-	return
+u_cnt_word	fixed,count	return
+u_rx_lit	-	copy_from_user\(.*sizeof
+u_rx_nolit	-	[A-Z]{4}_[0-9]{4}_[A-Z]
+u_rx_alt	-	kmalloc_node|kzalloc_node
+u_ic_rare	ic	kmalloc_node
+u_cnt_ic	ic,count	kmalloc_node
+u_ml_rare	fixed	MODULE_LICENSE("GPL");\nMODULE_AUTHOR("Linus
+u_sym_arrow	fixed,count	->ops->ndo_open
+u_ext_rare	ext=.h,count	kmalloc_node
+# scoped to a few sources (two linux sources = 185k files, 2.17 GB)
+s_rx_rare	source=linux2+linux3	kmalloc_node
+s_cnt_rare	source=linux2+linux3,count	kmalloc_node
+s_rx_nohit	source=linux2+linux3	zzqx_nosuch_ident
+s_rx_veryrare	source=linux2+linux3	kvmalloc_node_noprof
+s_cnt_common	source=linux2+linux3,count	spin_lock_irqsave
+s_rx_lit	source=linux2+linux3	TODO\(security\)
+s_rx_nolit	source=linux2+linux3	[A-Z]{4}_[0-9]{4}_[A-Z]
+s_ic_rare	source=linux2+linux3,ic	kmalloc_node
+s_sym_scope	source=cgal2+cgal3,fixed,count	CGAL::Exact_predicates_exact_constructions_kernel
+s_ext_rare	source=linux2+linux3,ext=.c	kmalloc_node

@@ -1,0 +1,90 @@
+// @file_purpose Command group "Read": JTL definitions of its commands (see commands/README.md for the format)
+// @keywords read_file_lines list_folder chunk_id start_line end_line drill-down
+// The merge step of ./run.sh generate concatenates all commands/groups/*.def (sorted by file name) into build/generated/commands.def.
+
+group(read, "Read")
+{
+    command(read_file_lines)
+    {
+        lane(read)
+        class(ReadFileLinesCommand)
+        public_name(read_file_lines)
+        mcp_tool(true)
+        mcp_description("Read by path or UID: C- = search hit plus context_lines; F-/path = whole file up to max_lines, or start_line/end_line (start_line alone: 21 lines).")
+        description("Read numbered lines of an indexed file by project-prefixed path or UID: a chunk UID (C-..., from {{search}}) gives the hit plus context_lines, a file UID or path gives the whole file (capped at max_lines) or the range start_line/end_line; a folder shows its listing")
+        keywords("read lines file chunk range context drill-down search hit whole file numbered line numbers UID")
+        first_argument(path, string, false, "", "Project-prefixed file path (e.g. linux/fs/open.c); a prefixed UID (F-..., C-...) given here is used as uid. Give path or uid, not both")
+        param(uid, string, false, "", "File or folder UID (F-...) or chunk UID (C-..., from {{search}}); the prefix is required, a plain number is rejected. Give path or uid, not both")
+        param(start_line, integer, false, "", "First line (1-based, inclusive, >= 1); without end_line: 21 lines from here")
+        param(end_line, integer, false, "", "Last line (1-based, inclusive, >= start_line, clamped to the file length); without start_line: the 21 lines ending here")
+        param(max_lines, integer, false, 500, "Maximum number of lines printed on every route (default 500; 0 = no limit)")
+        param(context_lines, integer, false, "", "Lines added above and below the chunk or the explicit range (default 10 around a chunk without range, else 0; ignored for the whole file)")
+        param(print_line_numbers, boolean, false, true, "Prefix every line with its 1-based line number, e.g. '120: text' (default true; pass false for raw text)")
+    }
+
+    command(outline)
+    {
+        lane(read)
+        class(OutlineCommand)
+        public_name(read_outline)
+        mcp_tool(true)
+        mcp_description("Structure of one file by PATH or UID as an indented tree: kind name START-END per class, method, field. Cheaper than reading the file; then {{read_file_lines}}. Options: depth, kind, doc, limit.")
+        mcp_sibling("Then {{read_file_lines}}(path, start_line=START, end_line=END) for one element; {{find_element}}(name) to find it by name.")
+        description("Show the structural table of contents of one indexed file (classes, methods, fields, headings) as an indented tree with line ranges, from the Tree-sitter elements; a cheap look at a file before {{read_file_lines}}")
+        keywords("outline structure table of contents tree elements class method field heading file overview Tree-sitter")
+        first_argument(path, string, false, "", "Project-prefixed node path (e.g. lynx/lynxindex/HitElements.java) — use paths from {{search}} or {{find_files}}; give path or uid")
+        param(uid, string, false, "", "Alternative to path: file UID (F-..., as printed by {{find_files}}, {{list_folder}} or {{read_file_lines}}) or a plain file number; a chunk UID (C-...) from {{search}} reads its file and says so in a Hint line first. Give path or uid")
+        param(depth, integer, false, "", "Maximum depth shown (0 = only the top level; default: all levels)")
+        param(kind, string, false, "", "Only these kinds: codes (mth,fn) or the words type (cls ifc st enm), callable (mth fn ctor), field (fld prp ev); a hidden parent is replaced by its children")
+        param(doc, boolean, false, false, "Append the first line of each element's doc comment (at most 80 characters)")
+        param(limit, integer, false, "300", "Maximum number of lines (default 300, max 1000)")
+    }
+
+    command(read_element)
+    {
+        lane(read)
+        class(ReadElementCommand)
+        public_name(read_element)
+        mcp_tool(true)
+        mcp_description("Read one class, function or method by NAME with its doc comment and line numbers, in one call. Several matches: candidates are listed; pass path.")
+        mcp_sibling("For a plain range use {{read_file_lines}}.")
+        description("Resolve one element (class, function, method, field) by simple, partially qualified or qualified name like {{find_element}} and return its source text including the doc comment, with line numbers, in one call")
+        keywords("read element source body definition doc comment function method class {{find_element}} {{read_file_lines}}")
+        first_argument(name, string, true, "", "Simple name (sqlFor), partially qualified (HitElements.sqlFor) or qualified name; . and :: are equivalent; case-sensitive; * is a wildcard; a name with parentheses (sqlFor(int)) matches that exact signature, otherwise all overloads match")
+        param(path, string, false, "", "Only elements of this exact project-prefixed file path (e.g. lynx/lynxindex/HitElements.java); use it when several elements match")
+        param(uid, string, false, "", "Alternative to path: restrict to the file with this UID (F-...) or plain file number; a chunk UID (C-...) uses the chunk's file and says so in a Hint line first; a folder is an error")
+        param(kind, string, false, "", "Element kinds: codes (mth,fn) or the words type (cls ifc st enm), callable (mth fn ctor), field (fld prp ev); default every kind except ns (namespace only with kind=ns)")
+        param(source, string, false, "", "Filter by source/project name — single string \"linux\", comma-separated \"linux,myrepo\", or JSON array [\"linux\",\"myrepo\"]; unknown names are an error")
+        param(max_lines, integer, false, 150, "Maximum number of lines (default 150, max 1000); a longer element is cut with a footer")
+        param(print_line_numbers, boolean, false, true, "Prefix every line with its 1-based line number (default true); false prints the raw lines")
+    }
+
+    command(list_folder)
+    {
+        lane(read)
+        class(ListFolderCommand)
+        public_name(list_folder)
+        mcp_tool(true)
+        mcp_description("List folders and files under PATH or a source root. Next: {{read_file_lines}}.")
+        mcp_sibling("To find a file by name use {{find_files}}(name).")
+        description("Navigate the folder/file graph using project-prefixed paths (e.g. linux or linux/fs); omit path and pass --source to start at project root")
+        keywords("explore structure nodes graph folder file navigate drill")
+        first_argument(path, string, false, "", "Project-prefixed path to explore (e.g. linux or linux/fs); omit to start at source root")
+        param(source, string, false, "", "Project/source name (single string only); required when no path and no uid is given")
+        param(uid, string, false, "", "Alternative to path: UID (F-...) of a folder or file, or a plain number; a chunk UID (C-...) uses the chunk's file and says so in a Hint line first")
+        param(depth, integer, false, "1", "Depth of subtree to show (default 1)")
+    }
+
+    command(duplicates)
+    {
+        lane(read)
+        class(DuplicatesCommand)
+        public_name(read_duplicates)
+        description("List groups of identical files (same CRC32 hash and size), biggest waste first; one source or all")
+        keywords("duplicates duplicate identical files hash CRC32 copies wasted bytes dedupe")
+        param(source, string, false, "", "Limit to this source/project (single name); omit to scan all sources, duplicates are then found within and across sources")
+        param(min_size, integer, false, 1, "Ignore files smaller than this many bytes (default 1: empty files are skipped)")
+        param(limit, integer, false, 50, "Maximum number of duplicate groups to list (default 50)")
+        param(json, boolean, false, false, "Emit machine-readable JSON output")
+    }
+}
