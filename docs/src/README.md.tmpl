@@ -16,6 +16,8 @@ multi-source corpora with per-source scoping (`source` filter, `source IN [...]`
 `{{list_sources}}`); incremental `{{refresh}}` with CRC32 content-change detection
 (unchanged files are not re-chunked); and a retrieval-eval harness (`{{eval}}`).
 
+![The lynx_index TUI: a search over the indexed agent sources, with the result table and the per-extension match summary](docs/lynx_index.jpg)
+
 ## Quick start (5 minutes)
 
 Needs Java 24 or newer and a running Meilisearch (default `http://localhost:7700`; set `MEILI_MASTER_KEY` if it uses authentication).
