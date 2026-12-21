@@ -1,7 +1,7 @@
 ---
 name: lynx-search
 description: Best practice for finding code, docs, books and examples with the lynx_index MCP tools (search, count, search_regex, search_by_filename, search_by_element, read_outline, read_element, read_file_lines, list_folder). Use when answering questions about an indexed codebase or document set, or when a search returns too much, too little or the wrong files.
-version: 10.16.0
+version: 10.17.0
 ---
 
 # Searching with lynx_index
@@ -76,7 +76,7 @@ Never guess a UID or a path: copy them from a result (search prints `UID` = chun
 
 - Hits are **collapsed to one per file**, `limit` (default 20) counts files: right for "which files deal with X". `collapse=false`
   gives every matching chunk (several places in one big file). Collapse works inside a window of `max_chunks` (default 100, max 1000):
-  if you get fewer files than `limit`, raise it. `MATCHES` is how many chunks of the file were in the window (a hint, not the total).
+  if you get fewer files than `limit`, raise it. `MATCHES` is how many chunks of the file were in the window (a hint, not the total). The result line says `20 of 34 files` (exact) or `20 of >=34 files` (at least) when more files matched than `limit` shows.
 - The line range and `IN` element of a collapsed hit are those of the file's best chunk.
 - With `include_files` / `exclude_files`, `max_chunks` is the scan window; the footer `File filter: N of M scanned chunks matched`
   says when to raise it (up to 1000) before concluding there are no more hits.

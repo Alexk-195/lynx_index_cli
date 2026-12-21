@@ -84,6 +84,9 @@ How to read `{{search}}` results.
   matching chunk, for example several places in one big file.
 - Collapse works inside a window of `max_chunks` (default 100, max 1000, must be >= `limit`).
   If you get fewer files than `limit`, raise `max_chunks` to look deeper.
+- When the window holds more files than `limit`, the result line says so: `20 of 34 files` (exact, the window was
+  not full) or `20 of >=34 files` (at least; the window was full or the glob scan stopped, raise `max_chunks`
+  or narrow the query). Without more files it stays `N result(s)`; `collapse=false` never shows it.
 - `MATCHES` is how many chunks of that file were in the window, not the file's true total.
   Use it as a hint: higher means the file is more about your words.
 - The line range of a collapsed hit is that of the file's best chunk only, and so is its `IN` element.

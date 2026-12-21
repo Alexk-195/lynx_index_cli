@@ -210,7 +210,7 @@ public class SearchFileGlobCommandTest {
     void stopsEarlyOnceLimitFilesFound() {
         corpus = paths(1000, i -> "linux/mm/f" + i + ".c");
         String out = run("search", "x", "--include_files", "*.c", "--limit", "5", "--max_chunks", "1000");
-        assertTrue(out.contains("5 result(s)"), out);
+        assertTrue(out.contains("5 of >=100 files (MATCHES"), out); // ticket 3510: stopped early, lower bound
         assertEquals(1, requests.size());
         assertFalse(out.contains("File filter"), "nothing dropped, no footer: " + out);
     }

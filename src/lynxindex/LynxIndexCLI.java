@@ -25,7 +25,7 @@ public class LynxIndexCLI extends CliBase {
         String ask(String prompt, String defaultValue);
     }
 
-    public static final String VERSION = "10.16.0";
+    public static final String VERSION = "10.17.0";
 
     /** Per-thread dispatch state (console override, capture context, current request) and dispatch. */
     private final DispatchScope scope = new DispatchScope(this);

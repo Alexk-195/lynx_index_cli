@@ -95,7 +95,7 @@ public final class SearchFileFilter {
      * Outcome of {@link #fetch}: the chunks that passed the exact check (before collapse), the
      * number of chunks scanned, and whether the scan stopped at the cap with more possibly left.
      */
-    public record Fetched(List<MeiliClient.SearchHit> accepted, int scanned, boolean capReached) {
+    public record Fetched(List<MeiliClient.SearchHit> accepted, int scanned, boolean capReached, boolean exhausted) {
         public int dropped() { return scanned - accepted.size(); }
     }
 
@@ -121,7 +121,7 @@ public final class SearchFileFilter {
             if ((collapse ? files.size() : accepted.size()) >= limit) break;
         }
         boolean enough = (collapse ? files.size() : accepted.size()) >= limit;
-        return new Fetched(accepted, scanned, !exhausted && !enough && scanned >= scanCap);
+        return new Fetched(accepted, scanned, !exhausted && !enough && scanned >= scanCap, exhausted);
     }
 
     /**

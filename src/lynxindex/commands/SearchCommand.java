@@ -108,13 +108,16 @@ public class SearchCommand extends Command {
         String fileFooter = null;
         String facetLine = null;
         String weakLine = null;
+        FileTotal moreFiles = null;
         try {
             if (fileFilter == null) {
                 // Ticket 2590: the facet counts come with the same (first) request; no facets with globs,
                 // because the globs are checked in Java and Meili's counts would disagree with the hits.
                 boolean withFacets = !Boolean.FALSE.equals(this.facets.get());
-                MeiliClient.SearchPage page = runSearchPage(config, queryStr, filter, sortList, limitVal,
+                Counted counted = runSearchCounted(config, queryStr, filter, sortList, limitVal,
                     maxChunksVal, collapseVal, withFacets ? FACETS : null);
+                MeiliClient.SearchPage page = counted.page();
+                moreFiles = counted.more();
                 hits = page.hits();
                 if (!hits.isEmpty()) facetLine = facetLine(page.facets(), sourceName, extName);
             } else {
@@ -123,6 +126,7 @@ public class SearchCommand extends Command {
                     collapseVal, fileFilter);
                 hits = r.hits();
                 fileFooter = r.footer();
+                moreFiles = r.more();
             }
             // Ticket 2580: a weak result of a scoped search gets one extra request without the filters.
             if (isWeak(hits, limitVal) && !Boolean.FALSE.equals(this.facets.get())) {
@@ -151,7 +155,7 @@ public class SearchCommand extends Command {
 
         // The weak line replaces the facet line: with so few hits the unfiltered counts are what helps.
         printResults(console, hits, collapseVal, fileFooter, SearchResultFormat.elementLabels(hits),
-            fileUids(hits), weakLine != null ? weakLine : facetLine);
+            fileUids(hits), weakLine != null ? weakLine : facetLine, moreFiles);
 //--jtl--execute--end--*
     }
 
@@ -199,6 +203,31 @@ public class SearchCommand extends Command {
     }
 
     /**
+     * Ticket 3510: how many files the fetched window holds when more than the shown ones; {@code exact} false means a
+     * lower bound (the window was full or the scan stopped early, so further files may exist).
+     */
+    public record FileTotal(int total, boolean exact) {
+        /** Result-line text, e.g. {@code 20 of 34 files} or {@code 20 of >=34 files}. */
+        public String text(int shown) { return shown + " of " + (exact ? "" : ">=") + total + " files"; }
+    }
+
+    /** Number of distinct paths in {@code chunks}. */
+    public static int countFiles(List<MeiliClient.SearchHit> chunks) {
+        java.util.HashSet<String> paths = new java.util.HashSet<>();
+        for (MeiliClient.SearchHit h : chunks) paths.add(h.path());
+        return paths.size();
+    }
+
+    /** The note for the result line, or null when the window holds no more files than {@code limit}. */
+    static FileTotal moreFiles(List<MeiliClient.SearchHit> window, int limit, boolean exact) {
+        int total = countFiles(window);
+        return total > limit ? new FileTotal(total, exact) : null;
+    }
+
+    /** A search page plus the optional "more files than shown" note. */
+    public record Counted(MeiliClient.SearchPage page, FileTotal more) {}
+
+    /**
      * Shared keyword-search path; throws IOException with a user-facing message on failure.
      * With collapse, fetches {@code maxChunks} chunks and returns up to {@code limit} files; without
      * collapse, fetches {@code limit} chunks (maxChunks ignored).
@@ -223,12 +252,23 @@ public class SearchCommand extends Command {
     public static MeiliClient.SearchPage runSearchPage(LynxIndexConfiguration config, String query,
             String filter, List<String> sort, int limit, int maxChunks, boolean collapse, List<String> facets)
             throws IOException, InterruptedException {
+        return runSearchCounted(config, query, filter, sort, limit, maxChunks, collapse, facets).page();
+    }
+
+    /**
+     * As {@link #runSearchPage}, plus (collapse only) the number of files of the fetched window when it exceeds
+     * {@code limit}: exact while the window is not full ({@code maxChunks} chunks), else a lower bound.
+     */
+    public static Counted runSearchCounted(LynxIndexConfiguration config, String query,
+            String filter, List<String> sort, int limit, int maxChunks, boolean collapse, List<String> facets)
+            throws IOException, InterruptedException {
         MeiliClient meili = MeiliClient.shared(config); // one client, no per-search /health probe
         try {
             MeiliClient.SearchPage page = withRetry(() -> meili.searchPage(config.meili_index_name, query, filter, sort,
                 collapse ? maxChunks : limit, MATCHING_STRATEGY, facets));
             List<MeiliClient.SearchHit> hits = collapse ? collapseByPath(page.hits(), limit) : page.hits();
-            return new MeiliClient.SearchPage(hits, page.facets(), page.processingTimeMs());
+            FileTotal more = collapse ? moreFiles(page.hits(), limit, page.hits().size() < maxChunks) : null;
+            return new Counted(new MeiliClient.SearchPage(hits, page.facets(), page.processingTimeMs()), more);
         } catch (IOException e) {
             throw searchFailure(config, e, "Search error: ");
         }
@@ -296,7 +336,7 @@ public class SearchCommand extends Command {
     }
 
     /** Result of a glob-filtered search: the final hits plus the optional "File filter:" footer. */
-    public record Filtered(List<MeiliClient.SearchHit> hits, String footer) {}
+    public record Filtered(List<MeiliClient.SearchHit> hits, String footer, FileTotal more) {}
 
     /**
      * Glob-filtered search (--include_files/--exclude_files): pages through Meilisearch, checks every
@@ -312,7 +352,8 @@ public class SearchCommand extends Command {
                 filter, sort, size, off, "frequency", null)), SearchFileFilter.PAGE_SIZE, limit, scanCap, collapse);
             List<MeiliClient.SearchHit> hits = collapse ? collapseByPath(f.accepted(), limit)
                 : f.accepted().subList(0, Math.min(limit, f.accepted().size()));
-            return new Filtered(hits, ff.footer(f, hits.size(), limit, scanCap < MeiliClient.MAX_LIMIT));
+            FileTotal more = collapse ? moreFiles(f.accepted(), limit, f.exhausted()) : null;
+            return new Filtered(hits, ff.footer(f, hits.size(), limit, scanCap < MeiliClient.MAX_LIMIT), more);
         } catch (IOException e) {
             throw searchFailure(config, e, "Search error: ");
         }
@@ -345,7 +386,12 @@ public class SearchCommand extends Command {
     }
     public static void printResults(ConsoleOutput console, List<MeiliClient.SearchHit> hits, boolean collapsed,
             String fileFooter, java.util.Map<Long, String> elements, java.util.Map<Long, String> fileUids, String facetLine) {
-        SearchResultFormat.printResults(console, hits, collapsed, fileFooter, elements, fileUids, facetLine);
+        printResults(console, hits, collapsed, fileFooter, elements, fileUids, facetLine, null);
+    }
+    public static void printResults(ConsoleOutput console, List<MeiliClient.SearchHit> hits, boolean collapsed,
+            String fileFooter, java.util.Map<Long, String> elements, java.util.Map<Long, String> fileUids, String facetLine,
+            FileTotal more) {
+        SearchResultFormat.printResults(console, hits, collapsed, fileFooter, elements, fileUids, facetLine, more);
     }
 
     // The result table lives in SearchResultFormat; thin delegates keep the callers unchanged.

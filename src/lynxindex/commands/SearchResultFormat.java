@@ -49,7 +49,8 @@ final class SearchResultFormat {
      * FILE_UID right after it is the UID of the chunk's file (F-..., the one find_files prints); no entry shows "-".
      */
     static void printResults(ConsoleOutput console, List<MeiliClient.SearchHit> hits, boolean collapsed,
-            String fileFooter, java.util.Map<Long, String> elements, java.util.Map<Long, String> fileUids, String facetLine) {
+            String fileFooter, java.util.Map<Long, String> elements, java.util.Map<Long, String> fileUids, String facetLine,
+            SearchCommand.FileTotal more) {
         boolean withElements = elements != null && !elements.isEmpty();
         List<ConsoleOutput.TableColumn> cols = new ArrayList<>(List.of(
             new ConsoleOutput.TableColumn("UID", 14),
@@ -71,7 +72,7 @@ final class SearchResultFormat {
             cells.add(collapsed ? String.valueOf(h.matchedChunks()) : "1");
             rows.add(new ConsoleOutput.TableRow(cells));
         }
-        console.printTable(cols, rows, hits.size() + " result(s)"
+        console.printTable(cols, rows, (more == null ? hits.size() + " result(s)" : more.text(hits.size()))
             + (collapsed ? " (MATCHES = matched chunks in fetched window)" : "")
             + (fileFooter == null ? "" : "\n" + fileFooter)
             + (facetLine == null ? "" : "\n" + facetLine)
