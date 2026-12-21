@@ -49,6 +49,7 @@ it helps to know the rules:
 - Requests queue by origin: MCP before the prompt before auto-refresh. When more than `mcp_http_max_pending_requests` (default 16, 0 = unlimited)
   requests are queued or running, the MCP server answers `server busy, retry later` (JSON-RPC error -32000, HTTP 503).
 - Only one write command runs at a time; commands that write are not exposed over MCP.
+- A refresh uses `refresh_parallel` (default 2) extra parse-worker JVMs, about 250 to 275 MB of RAM each while it runs; set it to `0` on a small machine ([indexing sources](02-indexing-sources.md)).
 - Warnings in the log tell you about contention: a write waited longer than `db_gate_writer_wait_warn_ms` (default 5000) for readers, or held the
   database longer than `db_gate_write_hold_warn_ms` (default 2000). Set a value to 0 to switch its warning off.
 - A running `{{refresh}}`, `{{refresh_all}}`, `{{add_source}}`, `{{verify}}`, `{{grep}}` search or `{{eval}}` can be cancelled; other commands (for example `{{reindex}}`

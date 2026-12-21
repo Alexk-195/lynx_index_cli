@@ -154,6 +154,7 @@ public class LynxIndexConfiguration {
     public String element_worker_max_crashes = "5"; ///< Crash storm guard: after this many worker deaths (crash or kill) in one refresh, element indexing stops for the rest of that refresh and is logged; the skipped files are retried by the next refresh (0 = no limit)
     public String element_worker_xmx_mb = "512"; ///< Heap cap (-Xmx, in MB) of the parse worker JVM, so a pathological file cannot starve the server
     public String element_max_line_bytes = "20000"; ///< Files with a line longer than this many bytes are not parsed for elements (recorded as parse error 'line too long'; 0 = no limit). Catches minified and generated one-liners; the longest line in real corpora is about 1300 bytes
+    public String refresh_parallel = "2"; ///< Number of extra parse worker JVMs (and prefetch threads) a refresh uses to read, chunk and parse files ahead while one thread commits in disk order; 0 or 1 = serial. Halves the Java stage of a refresh at 2 and gains nothing beyond 4. Each extra worker costs about 250 to 275 MB of RAM. Ignored (serial) on machines with fewer than 4 cores; the system property lynx.refresh.parallel=N overrides it for developers
     public String log_enabled = "True"; ///< Set to False to disable logging to a file (console output on stderr is unaffected)
     public String log_file = "lynx_index.log"; ///< Log file path; a relative path is resolved against the directory of the database file
     public String log_level = "INFO"; ///< Log level: SEVERE, WARNING, INFO, CONFIG, FINE, FINER, FINEST or OFF
@@ -271,6 +272,9 @@ public class LynxIndexConfiguration {
     private static final ConfigSpec S_element_max_line_bytes = ConfigSpec.of("element_max_line_bytes", "20000", "Files with a line longer than this many bytes are not parsed for elements (recorded as parse error 'line too long'; 0 = no limit). Catches minified and generated one-liners; the longest line in real corpora is about 1300 bytes", "long:0");
     /** {@code element_max_line_bytes} as a number ({@code long:0}); the default for a bad value. */
     public long get_element_max_line_bytes() { return S_element_max_line_bytes.asLong(element_max_line_bytes); }
+    private static final ConfigSpec S_refresh_parallel = ConfigSpec.of("refresh_parallel", "2", "Number of extra parse worker JVMs (and prefetch threads) a refresh uses to read, chunk and parse files ahead while one thread commits in disk order; 0 or 1 = serial. Halves the Java stage of a refresh at 2 and gains nothing beyond 4. Each extra worker costs about 250 to 275 MB of RAM. Ignored (serial) on machines with fewer than 4 cores; the system property lynx.refresh.parallel=N overrides it for developers", "int:0:16");
+    /** {@code refresh_parallel} as a number ({@code int:0:16}); the default for a bad value. */
+    public int get_refresh_parallel() { return (int) S_refresh_parallel.asLong(refresh_parallel); }
     private static final ConfigSpec S_log_enabled = ConfigSpec.of("log_enabled", "True", "Set to False to disable logging to a file (console output on stderr is unaffected)", "bool");
     /** {@code log_enabled} as a flag; the default for a bad value. */
     public boolean get_log_enabled() { return S_log_enabled.asBool(log_enabled); }
@@ -326,6 +330,7 @@ public class LynxIndexConfiguration {
             S_element_worker_max_crashes,
             S_element_worker_xmx_mb,
             S_element_max_line_bytes,
+            S_refresh_parallel,
             S_log_enabled,
             S_log_file,
             S_log_level,
@@ -383,6 +388,7 @@ public class LynxIndexConfiguration {
         if ((i = S_element_worker_max_crashes.validate(element_worker_max_crashes)) != null) out.add(i);
         if ((i = S_element_worker_xmx_mb.validate(element_worker_xmx_mb)) != null) out.add(i);
         if ((i = S_element_max_line_bytes.validate(element_max_line_bytes)) != null) out.add(i);
+        if ((i = S_refresh_parallel.validate(refresh_parallel)) != null) out.add(i);
         if ((i = S_log_enabled.validate(log_enabled)) != null) out.add(i);
         if ((i = S_log_file.validate(log_file)) != null) out.add(i);
         if ((i = S_log_level.validate(log_level)) != null) out.add(i);
@@ -665,6 +671,9 @@ public class LynxIndexConfiguration {
         json.append("    \"element_max_line_bytes\": \"").append(escapeJson(element_max_line_bytes)).append("\"");
         if (!first) json.append(",\n");
         first = false;
+        json.append("    \"refresh_parallel\": \"").append(escapeJson(refresh_parallel)).append("\"");
+        if (!first) json.append(",\n");
+        first = false;
         json.append("    \"log_enabled\": \"").append(escapeJson(log_enabled)).append("\"");
         if (!first) json.append(",\n");
         first = false;
@@ -777,6 +786,8 @@ public class LynxIndexConfiguration {
             try { config.element_worker_xmx_mb = extractJsonValue(json, "element_worker_xmx_mb"); }
             catch (Exception e) { /* key absent -- default already set */ }
             try { config.element_max_line_bytes = extractJsonValue(json, "element_max_line_bytes"); }
+            catch (Exception e) { /* key absent -- default already set */ }
+            try { config.refresh_parallel = extractJsonValue(json, "refresh_parallel"); }
             catch (Exception e) { /* key absent -- default already set */ }
             try { config.log_enabled = extractJsonValue(json, "log_enabled"); }
             catch (Exception e) { /* key absent -- default already set */ }

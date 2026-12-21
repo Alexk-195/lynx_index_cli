@@ -35,6 +35,7 @@ public class FakeParseWorker {
             String s = new String(data, StandardCharsets.ISO_8859_1);
             if (s.contains("DIE")) Runtime.getRuntime().halt(7);
             if (s.contains("HANG")) Thread.sleep(Long.MAX_VALUE);
+            if (s.contains("SLOW")) Thread.sleep(250);
             if (s.contains("GARBAGE")) {
                 out.write("# A fatal error has been detected".getBytes(StandardCharsets.UTF_8));
                 out.flush();

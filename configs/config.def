@@ -98,6 +98,11 @@ config
         max_line_bytes("20000", "Files with a line longer than this many bytes are not parsed for elements (recorded as parse error 'line too long'; 0 = no limit). Catches minified and generated one-liners; the longest line in real corpora is about 1300 bytes", "long:0")
     }
 
+    refresh
+    {
+        parallel("2", "Number of extra parse worker JVMs (and prefetch threads) a refresh uses to read, chunk and parse files ahead while one thread commits in disk order; 0 or 1 = serial. Halves the Java stage of a refresh at 2 and gains nothing beyond 4. Each extra worker costs about 250 to 275 MB of RAM. Ignored (serial) on machines with fewer than 4 cores; the system property lynx.refresh.parallel=N overrides it for developers", "int:0:16")
+    }
+
     log
     {
         enabled("True", "Set to False to disable logging to a file (console output on stderr is unaffected)", "bool")

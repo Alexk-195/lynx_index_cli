@@ -129,6 +129,20 @@ public class MeiliClient {
         return new MeiliClient(config.meili_host, key);
     }
 
+    private static final java.util.concurrent.ConcurrentHashMap<String, MeiliClient> SHARED =
+        new java.util.concurrent.ConcurrentHashMap<>();
+
+    /**
+     * Process-wide client per (host, key): keeps one {@code HttpClient} (thread-safe, keep-alive connection)
+     * for all searches instead of a new client and connection per call. A changed host or key env value
+     * yields another entry, so config changes still apply.
+     */
+    public static MeiliClient shared(LynxIndexConfiguration config) {
+        String keyEnvName = config.meili_master_key_env_name;
+        String key = ConfigValues.isUnset(keyEnvName) ? null : System.getenv(keyEnvName);
+        return SHARED.computeIfAbsent(config.meili_host + "\u0000" + key, k -> new MeiliClient(config.meili_host, key));
+    }
+
     // ---- Health / connectivity ----
 
     /** True if Meilisearch is reachable at the configured host; never throws. */

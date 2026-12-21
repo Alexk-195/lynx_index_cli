@@ -72,6 +72,58 @@ public final class ElementIndexer implements AutoCloseable {
     /** The child-JVM parse worker (#2452), or null for in-process parsing (the test seam and the fallback). */
     private final ParseWorkerPool pool;
     private boolean fallbackLogged;
+    /** makes more worker pools of the same kind; null when there is no worker (in-process mode, tests). */
+    private java.util.function.Supplier<ParseWorkerPool> poolFactory;
+    /** idle extra pools for {@link #preExtract}; null until {@link #enableParallel}. */
+    private java.util.concurrent.BlockingQueue<ParseWorkerPool> extraPools;
+    private final java.util.List<ParseWorkerPool> allExtra = new java.util.concurrent.CopyOnWriteArrayList<>();
+
+    /** Result of {@link #preExtract}: the parse done ahead on a worker thread (elements, or the exception the parse threw). */
+    public record Pre(ParserRegistry.Entry parser, List<Element> elements, Throwable error, boolean skipped) {}
+
+    /** creates {@code n} extra parse worker processes (lazily spawned) so {@link #preExtract} can run on n threads. */
+    public void enableParallel(int n) {
+        if (poolFactory == null || n <= 1 || extraPools != null) return;
+        extraPools = new java.util.concurrent.ArrayBlockingQueue<>(n);
+        for (int i = 0; i < n; i++) {
+            ParseWorkerPool p = poolFactory.get();
+            allExtra.add(p);
+            extraPools.add(p);
+        }
+    }
+
+    /**
+     * Thread-safe, no database access: parses the file in an idle extra worker. Null = not applicable here (the caller's
+     * {@link #indexFile} does everything the old way): no parallel pools, no extractor, input limit violated, worker unavailable.
+     */
+    public Pre preExtract(String path, byte[] utf8, String hLanguage) {
+        if (extraPools == null) return null;
+        ParserRegistry.Entry parser = registry.apply(path, hLanguage);
+        if (!ParserRegistry.hasExtractor(parser) || limits.violation(utf8) != null) return null;
+        ParseWorkerPool p;
+        try {
+            p = extraPools.take();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return null;
+        }
+        try {
+            if (p.isStopped()) return new Pre(parser, null, null, true);
+            if (p.isUnavailable()) return null;
+            try {
+                return new Pre(parser, p.extract(parser.language(), utf8, limits.timeoutMs()), null, false);
+            } catch (ParseWorkerPool.WorkerUnavailableException e) {
+                return null;
+            } catch (RuntimeException | StackOverflowError e) {
+                return new Pre(parser, null, e, false);
+            }
+        } finally {
+            extraPools.add(p);
+        }
+    }
+
+    /** Test seam: the factory {@link #enableParallel} uses for its extra worker pools (a fake worker in tests). */
+    public void setPoolFactoryForTest(java.util.function.Supplier<ParseWorkerPool> factory) { this.poolFactory = factory; }
 
     public ElementIndexer() {
         this(ElementLimits.DEFAULTS, () -> {});
@@ -102,8 +154,13 @@ public final class ElementIndexer implements AutoCloseable {
         }
         java.nio.file.Path dir = workerLogDir();
         List<String> cmd = ParseWorkerPool.defaultCommand(c.get_element_worker_xmx_mb() + "m", dir, List.of());
-        return new ElementIndexer(limits, checkpoint, new ParseWorkerPool(cmd,
-            c.get_element_worker_timeout_ms(), c.get_element_worker_max_crashes(), dir));
+        // one crash counter for the main pool and every extra pool: the storm limit counts all workers together
+        java.util.concurrent.atomic.AtomicInteger deaths = new java.util.concurrent.atomic.AtomicInteger();
+        ElementIndexer ix = new ElementIndexer(limits, checkpoint, new ParseWorkerPool(cmd,
+            c.get_element_worker_timeout_ms(), c.get_element_worker_max_crashes(), dir, deaths));
+        ix.poolFactory = () -> new ParseWorkerPool(cmd,
+            c.get_element_worker_timeout_ms(), c.get_element_worker_max_crashes(), dir, deaths);
+        return ix;
     }
 
     /** Directory for hs_err files and the worker's stderr log: the log file's directory, else the temp directory. */
@@ -118,6 +175,7 @@ public final class ElementIndexer implements AutoCloseable {
     @Override
     public void close() {
         if (pool != null) pool.close();
+        for (ParseWorkerPool p : allExtra) p.close();
     }
 
     /** Test seam: inject the Java extractor (for example one that throws or returns a duplicate key). */
@@ -192,6 +250,11 @@ public final class ElementIndexer implements AutoCloseable {
      * @throws IllegalArgumentException if {@code fileNodeId} is missing or not a file node
      */
     public Result indexFile(long fileNodeId, String path, byte[] rawBytes) throws SQLException {
+        return indexFile(fileNodeId, path, rawBytes, null);
+    }
+
+    /** As {@link #indexFile(long, String, byte[])}; {@code pre} (nullable) is the parse already done by {@link #preExtract}. */
+    public Result indexFile(long fileNodeId, String path, byte[] rawBytes, Pre pre) throws SQLException {
         // Steps 1+2: lookups under the read side.
         ParserRegistry.Entry parser = Database.read(() -> {
             Nodes.Entry node = new Nodes(Database.getConnection()).findById(fileNodeId);
@@ -223,18 +286,22 @@ public final class ElementIndexer implements AutoCloseable {
         // Step 3: crash marker (#2451), committed before the native parse, then parse + extract
         // outside any transaction. A native crash leaves the marker behind; the next refresh
         // converts it. Success and failure below overwrite the row.
-        if (pool != null && pool.isStopped()) {
+        if (pre != null && !parser.equals(pre.parser())) pre = null;
+        if (pre != null && pre.skipped()) {
+            return new Skipped("parse worker stopped after repeated crashes");
+        }
+        if (pre == null && pool != null && pool.isStopped()) { // a parse already done ahead is used even if the shared limit was reached since
             return new Skipped("parse worker stopped after repeated crashes");
         }
         IN_FLIGHT.add(fileNodeId);
         try {
-            return parseAndStore(fileNodeId, path, rawBytes, parser);
+            return parseAndStore(fileNodeId, path, rawBytes, parser, pre);
         } finally {
             IN_FLIGHT.remove(fileNodeId);
         }
     }
 
-    private Result parseAndStore(long fileNodeId, String path, byte[] rawBytes, ParserRegistry.Entry parser)
+    private Result parseAndStore(long fileNodeId, String path, byte[] rawBytes, ParserRegistry.Entry parser, Pre pre)
             throws SQLException {
         try {
             RefreshDb.gatedTransaction(checkpoint, () -> {
@@ -247,7 +314,13 @@ public final class ElementIndexer implements AutoCloseable {
         }
         List<Element> elements;
         try {
-            elements = extract(parser, rawBytes);
+            if (pre != null) {
+                if (pre.error() instanceof RuntimeException re) throw re;
+                if (pre.error() instanceof Error er) throw er;
+                elements = pre.elements();
+            } else {
+                elements = extract(parser, rawBytes);
+            }
         } catch (ParseWorkerPool.WorkerDiedException e) {
             // crash or kill of the worker (#2452): the supervisor survived, record the cause for this file
             return recordFailure(fileNodeId, parser, e.getMessage());

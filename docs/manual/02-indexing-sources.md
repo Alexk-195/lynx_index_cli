@@ -60,6 +60,15 @@ Meilisearch in the same run**:
   Meilisearch document count and rebuilds the source automatically if they differ —
   so a run that happened while Meili was down, wiped, or restored from an older
   snapshot is repaired by the next `refresh`, with no separate `index_push`.
+- **Parallel parsing (`refresh_parallel`, default 2):** a refresh reads, chunks and parses the next files in
+  that many extra threads (each with its own parse-worker JVM for the code elements) while one thread writes
+  to SQLite in disk order. The result is identical to a serial run (same ids, chunks and elements); only the
+  time differs: the Java part of a refresh of a large code base halves at 2 and gains nothing beyond 4, and
+  the whole run is then bounded by Meilisearch (measured: `source_add` -24 %, `refresh` -37 % on
+  opencv). **Memory:** every extra worker costs about 250 to 275 MB of RAM during the refresh (2 workers
+  about +0.5 GB, 4 about +1 GB). `0` or `1` = serial; machines with fewer than 4 cores always run serial.
+  Set it in the configuration file (`"refresh_parallel": "2"`, whole number 0 to 16). Sources without
+  element parsing (prose) gain nothing. Developers can override it with `-Dlynx.refresh.parallel=N`.
 - **Multiple repos in one index:** run `source_add` again with a *different* `--source`
   and directory but the *same* `--config` (e.g. index `linux`, then `opencv`).
 - **`--dir` is only needed to create a source:** `refresh --source myrepo` re-reads the

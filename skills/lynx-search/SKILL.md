@@ -1,7 +1,7 @@
 ---
 name: lynx-search
 description: Best practice for finding code, docs, books and examples with the lynx_index MCP tools (search, count, search_regex, search_by_filename, search_by_element, read_outline, read_element, read_file_lines, list_folder). Use when answering questions about an indexed codebase or document set, or when a search returns too much, too little or the wrong files.
-version: 10.15.4
+version: 10.16.0
 ---
 
 # Searching with lynx_index

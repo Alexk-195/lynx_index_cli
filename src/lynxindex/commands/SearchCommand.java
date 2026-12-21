@@ -223,19 +223,53 @@ public class SearchCommand extends Command {
     public static MeiliClient.SearchPage runSearchPage(LynxIndexConfiguration config, String query,
             String filter, List<String> sort, int limit, int maxChunks, boolean collapse, List<String> facets)
             throws IOException, InterruptedException {
-        MeiliClient meili = MeiliClient.fromConfig(config);
-        if (!meili.isReachable()) {
-            throw new IOException("Meilisearch is not reachable at " + config.meili_host
-                + ". Start Meilisearch and retry.");
-        }
+        MeiliClient meili = MeiliClient.shared(config); // one client, no per-search /health probe
         try {
-            MeiliClient.SearchPage page = meili.searchPage(config.meili_index_name, query, filter, sort,
-                collapse ? maxChunks : limit, MATCHING_STRATEGY, facets);
+            MeiliClient.SearchPage page = withRetry(() -> meili.searchPage(config.meili_index_name, query, filter, sort,
+                collapse ? maxChunks : limit, MATCHING_STRATEGY, facets));
             List<MeiliClient.SearchHit> hits = collapse ? collapseByPath(page.hits(), limit) : page.hits();
             return new MeiliClient.SearchPage(hits, page.facets(), page.processingTimeMs());
         } catch (IOException e) {
-            throw new IOException("Search error: " + e.getMessage(), e);
+            throw searchFailure(config, e, "Search error: ");
         }
+    }
+
+    /** One Meilisearch call that may be repeated once ({@link #withRetry}). */
+    @FunctionalInterface
+    public interface MeiliCall<T> { T call() throws IOException, InterruptedException; }
+
+    /**
+     * Runs {@code call}; a transport failure that is neither a refused connection nor a timeout (typically the stale
+     * keep-alive connection of the shared client after a Meilisearch restart) is retried once on a fresh connection.
+     */
+    public static <T> T withRetry(MeiliCall<T> call) throws IOException, InterruptedException {
+        try {
+            return call.call();
+        } catch (IOException e) {
+            if (!isRetryable(e)) throw e;
+            return call.call();
+        }
+    }
+
+    /** False for a refused connection (down), a timeout (a frozen server must not double the wait) and an unreadable or failed answer. */
+    public static boolean isRetryable(IOException e) {
+        for (Throwable t = e; t != null; t = t.getCause()) {
+            if (t instanceof java.net.ConnectException || t instanceof java.net.http.HttpTimeoutException
+                    || t instanceof com.fasterxml.jackson.core.JsonProcessingException) return false;
+        }
+        String m = e.getMessage();
+        return m == null || !(m.contains(" failed on '") || m.contains(" returned an unreadable answer "));
+    }
+
+    /** The error of a failed Meilisearch call: "not reachable" when the connection was refused, else {@code prefix} plus the message. */
+    public static IOException searchFailure(LynxIndexConfiguration config, IOException e, String prefix) {
+        for (Throwable t = e; t != null; t = t.getCause()) {
+            if (t instanceof java.net.ConnectException) {
+                return new IOException("Meilisearch is not reachable at " + config.meili_host
+                    + ". Start Meilisearch and retry.", e);
+            }
+        }
+        return new IOException(prefix + e.getMessage(), e);
     }
 
     // Facet line / weak-result text lives in SearchFacetLines; thin delegates keep the callers unchanged.
@@ -272,19 +306,15 @@ public class SearchCommand extends Command {
     public static Filtered runSearchFiltered(LynxIndexConfiguration config, String query, String filter,
             List<String> sort, int limit, int scanCap, boolean collapse, SearchFileFilter ff)
             throws IOException, InterruptedException {
-        MeiliClient meili = MeiliClient.fromConfig(config);
-        if (!meili.isReachable()) {
-            throw new IOException("Meilisearch is not reachable at " + config.meili_host
-                + ". Start Meilisearch and retry.");
-        }
+        MeiliClient meili = MeiliClient.shared(config); // one client, no per-search /health probe
         try {
-            SearchFileFilter.Fetched f = ff.fetch((off, size) -> meili.search(config.meili_index_name, query,
-                filter, sort, size, off, "frequency", null), SearchFileFilter.PAGE_SIZE, limit, scanCap, collapse);
+            SearchFileFilter.Fetched f = ff.fetch((off, size) -> withRetry(() -> meili.search(config.meili_index_name, query,
+                filter, sort, size, off, "frequency", null)), SearchFileFilter.PAGE_SIZE, limit, scanCap, collapse);
             List<MeiliClient.SearchHit> hits = collapse ? collapseByPath(f.accepted(), limit)
                 : f.accepted().subList(0, Math.min(limit, f.accepted().size()));
             return new Filtered(hits, ff.footer(f, hits.size(), limit, scanCap < MeiliClient.MAX_LIMIT));
         } catch (IOException e) {
-            throw new IOException("Search error: " + e.getMessage(), e);
+            throw searchFailure(config, e, "Search error: ");
         }
     }
 

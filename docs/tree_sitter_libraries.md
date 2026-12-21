@@ -191,6 +191,7 @@ extractors always run in-process).
 | `element_worker_timeout_ms` | 10000 | hard per-file deadline: no reply by then, the worker is killed (`destroyForcibly`) and the file is recorded `parser timed out (killed after N ms) while parsing this file`. Larger than `element_parse_timeout_ms`, which is the cooperative deadline inside the worker (0 = no hard deadline) |
 | `element_worker_max_crashes` | 5 | crash storm guard: after this many deaths in one refresh, element indexing stops for the rest of that refresh (one SEVERE log line, the refresh summary shows `skipped=N`); skipped files get no row and are retried by the next refresh (0 = no limit) |
 | `element_worker_xmx_mb` | 512 | `-Xmx` of the worker, so a pathological file cannot starve the server |
+| `refresh_parallel` | 2 | number of extra workers (and prefetch threads) of one refresh, 0 or 1 = serial, serial below 4 cores; each worker JVM costs about 250 to 275 MB RSS (the heap cap above is not reached). `element_worker_max_crashes` counts the deaths of all workers of the refresh together |
 
 - **Roles.** `ParseWorkerPool` (supervisor, in the server) spawns `ParseWorkerMain` lazily on the first parse of a refresh,
   keeps it for the whole refresh and ends it when the refresh ends (`ElementIndexer.close()` in `SourceRefresher`).

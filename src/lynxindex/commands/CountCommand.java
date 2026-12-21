@@ -53,22 +53,17 @@ public class CountCommand extends Command {
             console.printError("Database error: " + e.getMessage()); return;
         }
 
-        MeiliClient meili = MeiliClient.fromConfig(config);
-        if (!meili.isReachable()) {
-            console.printError("Meilisearch is not reachable at " + config.meili_host
-                + ". Start Meilisearch and retry.");
-            return;
-        }
+        MeiliClient meili = MeiliClient.shared(config); // no /health probe: a refused connection is reported below
 
         String filter = SearchCommand.buildFilter(sourceName, typeName, extName);
 
         MeiliClient.FacetResult facets;
         try {
             // "frequency" = the candidate set of search, so these counts equal search's facet line (ticket 2590)
-            facets = meili.queryFacets(config.meili_index_name, queryStr, filter,
-                List.of("source", "type", "ext"), SearchCommand.MATCHING_STRATEGY);
+            facets = SearchCommand.withRetry(() -> meili.queryFacets(config.meili_index_name, queryStr, filter,
+                List.of("source", "type", "ext"), SearchCommand.MATCHING_STRATEGY));
         } catch (IOException e) {
-            console.printError("Count error: " + e.getMessage());
+            console.printError(SearchCommand.searchFailure(config, e, "Count error: ").getMessage());
             return;
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();

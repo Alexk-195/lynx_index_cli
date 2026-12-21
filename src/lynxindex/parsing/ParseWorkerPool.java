@@ -91,6 +91,8 @@ public final class ParseWorkerPool implements AutoCloseable {
     private DataOutputStream toWorker;
     private DataInputStream fromWorker;
     private int deaths;
+    /** Death counter shared by all pools of one parallel refresh (nullable: this pool counts alone). */
+    private final java.util.concurrent.atomic.AtomicInteger sharedDeaths;
     private boolean stopped;
     private boolean unavailable;
     private boolean closed;
@@ -104,6 +106,16 @@ public final class ParseWorkerPool implements AutoCloseable {
      *                      the worker's stderr goes to {@code parser_worker.log} there
      */
     public ParseWorkerPool(List<String> command, long hardTimeoutMs, int maxDeaths, Path hsErrDir) {
+        this(command, hardTimeoutMs, maxDeaths, hsErrDir, null);
+    }
+
+    /**
+     * As above; {@code sharedDeaths} (nullable) is one counter for all pools of a parallel refresh: the storm limit then
+     * applies to the sum of their deaths and a pool stops as soon as the sum reaches the limit (ticket 3500).
+     */
+    public ParseWorkerPool(List<String> command, long hardTimeoutMs, int maxDeaths, Path hsErrDir,
+                           java.util.concurrent.atomic.AtomicInteger sharedDeaths) {
+        this.sharedDeaths = sharedDeaths;
         this.command = List.copyOf(command);
         this.hardTimeoutMs = hardTimeoutMs;
         this.maxDeaths = maxDeaths;
@@ -154,7 +166,9 @@ public final class ParseWorkerPool implements AutoCloseable {
     }
 
     /** True once the crash storm limit was reached: the caller must stop element indexing for this run. */
-    public synchronized boolean isStopped() { return stopped; }
+    public synchronized boolean isStopped() {
+        return stopped || (sharedDeaths != null && maxDeaths > 0 && sharedDeaths.get() >= maxDeaths);
+    }
 
     /** True when the worker could not be started; the caller uses the in-process path. */
     public synchronized boolean isUnavailable() { return unavailable; }
@@ -179,7 +193,7 @@ public final class ParseWorkerPool implements AutoCloseable {
     public synchronized List<Element> extract(String language, byte[] data, long softTimeoutMs) {
         if (closed) throw new WorkerUnavailableException("parse worker pool is closed", null);
         if (unavailable) throw new WorkerUnavailableException("parse worker not available", null);
-        if (stopped) throw new WorkerDiedException("parse worker stopped after " + deaths + " deaths", false);
+        if (isStopped()) throw new WorkerDiedException("parse worker stopped after " + deaths + " deaths", false);
         ensureProcess();
         Process p = process;
         AtomicBoolean killed = new AtomicBoolean();
@@ -260,9 +274,10 @@ public final class ParseWorkerPool implements AutoCloseable {
             }
         }
         LOG.warning(msg + " (worker pid " + pid + ", death " + deaths + (cause.getMessage() == null ? "" : ", " + cause.getMessage()) + ")");
-        if (maxDeaths > 0 && deaths >= maxDeaths && !stopped) {
+        int totalDeaths = sharedDeaths == null ? deaths : sharedDeaths.incrementAndGet();
+        if (maxDeaths > 0 && totalDeaths >= maxDeaths && !stopped) {
             stopped = true;
-            LOG.severe("parse worker died " + deaths + " times in this run; element indexing is stopped for the rest of the run");
+            LOG.severe("parse worker died " + totalDeaths + " times in this run; element indexing is stopped for the rest of the run");
         }
         return new WorkerDiedException(msg, killedByUs);
     }

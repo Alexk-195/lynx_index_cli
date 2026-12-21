@@ -45,7 +45,12 @@ final class FakeMeiliServer implements AutoCloseable {
     private volatile String requiredKey;
 
     FakeMeiliServer() throws IOException {
-        server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        this(0);
+    }
+
+    /** On a given port (0 = any free one): a test that restarts the server on the address a client already knows. */
+    FakeMeiliServer(int port) throws IOException {
+        server = HttpServer.create(new InetSocketAddress("127.0.0.1", port), 0);
         server.createContext("/", ex -> {
             String key = ex.getRequestMethod() + " " + ex.getRequestURI().getPath();
             requests.add(ex.getRequestMethod() + " " + ex.getRequestURI());

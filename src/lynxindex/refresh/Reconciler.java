@@ -14,6 +14,7 @@ import java.util.zip.CRC32;
 
 import lynxindex.CancelToken;
 import lynxindex.Chunker;
+import lynxindex.OrderedParallelScan;
 import lynxindex.Chunks;
 import lynxindex.ConsoleOutput;
 import lynxindex.Nodes;
@@ -163,121 +164,229 @@ public final class Reconciler {
         }
     }
 
+    /**
+     * Number of worker threads that read, hash, chunk and pre-extract the next files while the
+     * calling thread commits the previous ones in disk order. 0 or 1 = the original serial loop.
+     * The setting is the config key {@code refresh_parallel} (see {@link #effectiveParallel}); this system property
+     * overrides it as is (developer override, also for tests).
+     */
+    public static final String PARALLEL_PROPERTY = "lynx.refresh.parallel";
+
+    /** Fewer cores than this: the refresh stays serial whatever {@code refresh_parallel} says (the Meilisearch indexing needs them). */
+    public static final int MIN_CORES_FOR_PARALLEL = 4;
+
+    private int parallel;
+
+    /** Sets the thread count from the configuration ({@link #effectiveParallel}); the system property still wins. */
+    public void setParallel(int threads) { this.parallel = threads; }
+
+    /** The configured {@code refresh_parallel}, or 0 (serial) on a machine with fewer than {@link #MIN_CORES_FOR_PARALLEL} cores. */
+    public static int effectiveParallel(lynxindex.LynxIndexConfiguration config, int cores) {
+        return cores < MIN_CORES_FOR_PARALLEL ? 0 : config.get_refresh_parallel();
+    }
+
+    /** Everything about one file that needs no database: filled by a worker thread (ahead) or inline (serial). */
+    private record Prefetch(boolean unchanged, IOException readError, byte[] rawBytes, String content, long crc,
+                            List<Chunker.Chunk> pieces, ElementIndexer.Pre pre) {}
+
+    /** Steps 2-5 of the per-file flow plus (ahead only) chunking and the element parse; never touches the database. */
+    private Prefetch prefetch(String nodePath, DiskScanner.DiskFile df, Map<String, Nodes.Entry> indexedFiles,
+                              boolean ahead, String hLanguage) {
+        long fileSize = df.size();
+        long mtime = df.mtime();
+        // mtime pre-filter: skip if size AND mtime match the stored node (no file read)
+        Nodes.Entry existing = indexedFiles.get(nodePath);
+        if (existing != null && existing.stateId() != Nodes.STATE_SKIPPED // a skipped node is re-examined (#2720)
+                && Long.valueOf(fileSize).equals(existing.sizeBytes())
+                && Long.valueOf(mtime).equals(existing.mtime())) {
+            return new Prefetch(true, null, null, null, 0, null, null);
+        }
+        byte[] rawBytes;
+        String content;
+        try {
+            rawBytes = TextFileReader.readBytes(df.path());
+            content  = TextFileReader.decode(rawBytes);
+        } catch (IOException ex) {
+            return new Prefetch(false, ex, null, null, 0, null, null);
+        }
+        CRC32 crc32 = new CRC32();
+        crc32.update(rawBytes);
+        long crcValue = crc32.getValue();
+        List<Chunker.Chunk> pieces = null;
+        ElementIndexer.Pre pre = null;
+        if (ahead) {
+            boolean contentChanged = existing == null
+                || existing.hash() == null
+                || !Long.valueOf(fileSize).equals(existing.sizeBytes())
+                || existing.hash() != crcValue;
+            if (contentChanged) {
+                pieces = chunker.chunk(content);
+                if (elementIndexer != null) {
+                    pre = elementIndexer.preExtract(nodePath, TextFileReader.toUtf8(rawBytes), hLanguage);
+                }
+            }
+        }
+        return new Prefetch(false, null, rawBytes, content, crcValue, pieces, pre);
+    }
+
+    /** Carries a SQLException out of the consumer of {@link OrderedParallelScan}. */
+    private static final class SqlWrap extends RuntimeException {
+        private static final long serialVersionUID = 1L;
+        SqlWrap(SQLException e) { super(e); }
+    }
+
     /** Reconcile disk files against the index. */
     public void reconcile(Map<String, DiskScanner.DiskFile> diskFiles,
                           Map<String, Nodes.Entry> indexedFiles) throws SQLException {
         progress.stage(String.format("Reconciling %d file(s) against %d indexed file(s)",
             diskFiles.size(), indexedFiles.size()));
-        int processed = 0;
         final Map<String, Long> dirCache = new HashMap<>(); // path → node id, reused across files
-        for (Map.Entry<String, DiskScanner.DiskFile> e : diskFiles.entrySet()) {
-            // Cancellation point (#1973): between two files, i.e. after the previous file's
-            // write chunk committed.
-            if (cancel.isCancelled()) {
-                cancelled = true;
-                break;
-            }
-            progress.report("reconciling", processed, diskFiles.size(), "files");
-            processed++;
-            processedFiles = processed;
-            String nodePath = e.getKey();
-            Path filePath = e.getValue().path();
-
-            // Step 1: file attrs, as stat'ed by the walk (no second stat per file)
-            long fileSize = e.getValue().size();
-            long mtime = e.getValue().mtime();
-
-            // Step 2: mtime pre-filter — skip if size AND mtime match stored node (no file read)
-            Nodes.Entry existing = indexedFiles.get(nodePath);
-            if (existing != null && existing.stateId() != Nodes.STATE_SKIPPED // a skipped node is re-examined (#2720)
-                    && Long.valueOf(fileSize).equals(existing.sizeBytes())
-                    && Long.valueOf(mtime).equals(existing.mtime())) {
-                unchanged++;
-                continue;
-            }
-
-            // Step 3: read file content (needed for CRC and/or chunking)
-            byte[] rawBytes;
-            String content;
-            try {
-                rawBytes = TextFileReader.readBytes(filePath);
-                content  = TextFileReader.decode(rawBytes);
-            } catch (IOException ex) {
-                console.printError("Cannot read " + filePath + ": " + ex.getMessage());
-                // Record error state so this file is visible in status --details counts
-                recordErrorState(filePath, nodePath, fileSize, mtime, dirCache);
-                continue;
-            }
-
-            // Step 4: compute CRC32 over raw file bytes for content-identity check
-            CRC32 crc32 = new CRC32();
-            crc32.update(rawBytes);
-            long crcValue = crc32.getValue();
-
-            // Step 5: content-change decision — (size, crc) as identity
-            // NULL stored hash → treat as unknown → re-chunk (safe default)
-            boolean isNew = (existing == null);
-            boolean contentChanged = isNew
-                || existing.hash() == null
-                || !Long.valueOf(fileSize).equals(existing.sizeBytes())
-                || existing.hash() != crcValue;
-
-            String filename = filePath.getFileName().toString();
-
-            // statusHolder: 0=unchanged, 1=added, 2=content-updated, 3=metadata-only
-            final int[] statusHolder = {0};
-            final long[] nodeIdHolder = {-1};
-            RefreshDb.gatedTransaction(checkpoint, () -> {
-                long parentId = RefreshDb.ensureDirChain(nodes, proj.id(), proj.rootNodeId(), nodePath, dirCache);
-
-                if (!contentChanged) {
-                    // Metadata-only: cheap UPDATE parent_id + mtime, no re-chunk
-                    nodes.updateMetadataOnly(existing.id(), parentId, mtime);
-                    statusHolder[0] = 3;
-                    return;
+        final int threads = Integer.getInteger(PARALLEL_PROPERTY, parallel);
+        final int total = diskFiles.size();
+        if (threads <= 1) {
+            int processed = 0;
+            for (Map.Entry<String, DiskScanner.DiskFile> e : diskFiles.entrySet()) {
+                // Cancellation point (#1973): between two files, i.e. after the previous file's
+                // write chunk committed.
+                if (cancel.isCancelled()) {
+                    cancelled = true;
+                    break;
                 }
-
-                // New file or content changed: upsert node, store hash, re-chunk
-                Nodes.UpsertResult result = nodes.addOrUpdate(
-                    proj.id(), parentId, Nodes.TYPE_FILE, nodePath, fileSize, mtime);
-                long nodeId = result.entry().id();
-                nodeIdHolder[0] = nodeId;
-                nodes.setHash(nodeId, crcValue);
-
-                statusHolder[0] = (result.status() == Nodes.UpsertStatus.INSERTED) ? 1 : 2;
-
-                // Maintain nodes_fts
-                nodesFts.upsert(nodeId, filename, nodePath);
-
-                // Re-chunk in place: existing chunk rows keep their ids, so the matching
-                // Meili documents are overwritten by the push below rather than having to
-                // be deleted first. Only rows the new chunking no longer needs are dropped.
-                List<Chunker.Chunk> pieces = chunker.chunk(content);
-                Chunks.ReplaceResult replaced = chunks.replaceForNode(nodeId, pieces);
-                orphanChunkIds.addAll(replaced.droppedIds());
-
-                // Mark indexed: boundary is SQLite chunks written (Meili is rebuildable)
-                nodes.setState(nodeId, Nodes.STATE_INDEXED);
-            });
-
-            switch (statusHolder[0]) {
-                case 1 -> { added++; changedNodePaths.add(nodePath); }
-                case 2 -> { updated++; changedNodePaths.add(nodePath); }
-                case 3 -> metadataOnly++;
+                progress.report("reconciling", processed, total, "files");
+                processed++;
+                processedFiles = processed;
+                processFile(e.getKey(), e.getValue(), indexedFiles,
+                    prefetch(e.getKey(), e.getValue(), indexedFiles, false, null), dirCache, processed, total);
             }
-            // Grep index (#3023): the raw bytes are in memory already (no second read); after the commit, never for metadata-only.
-            // The triggers on nodes listed the file in grep_index_pending in that transaction; the flush after the run clears it.
-            if (grepIndex != null && (statusHolder[0] == 1 || statusHolder[0] == 2)) {
-                grepIndex.add(nodeIdHolder[0], crcValue, fileSize, nodePath, rawBytes);
-            }
-            // Elements (#2401): only after the chunk transaction committed, never for metadata-only.
-            if (statusHolder[0] == 1 || statusHolder[0] == 2) {
-                elementHandled.add(nodeIdHolder[0]);
-                indexElements(nodeIdHolder[0], nodePath, TextFileReader.toUtf8(rawBytes));
-            }
-            progress.tick(String.format("%d/%d files — added=%d updated=%d meta_only=%d unchanged=%d%s",
-                processed, diskFiles.size(), added, updated, metadataOnly, unchanged, elementCounts()));
+            return;
         }
+        // Parallel: workers prefetch in a sliding window, this thread commits strictly in disk order (one writer, same gate rules).
+        final String hLanguage = elementIndexer == null ? null
+            : RefreshDb.gatedRead(checkpoint, () -> new SourceConfig(Database.getConnection()).getHLanguage(proj.id()));
+        if (elementIndexer != null) elementIndexer.enableParallel(threads);
+        final int[] processed = {0};
+        try {
+            OrderedParallelScan.run(diskFiles.entrySet().iterator(), threads, "reconcile-prefetch",
+                (Map.Entry<String, DiskScanner.DiskFile> e) -> {
+                    try {
+                        return Map.entry(e.getKey(), new Object[] {e.getValue(),
+                            prefetch(e.getKey(), e.getValue(), indexedFiles, true, hLanguage)});
+                    } catch (RuntimeException | Error ex) {
+                        // a worker failure must not drop the file: redo it inline on the committing thread
+                        return Map.entry(e.getKey(), new Object[] {e.getValue(), null});
+                    }
+                },
+                r -> {
+                    if (cancel.isCancelled()) { cancelled = true; return false; }
+                    String nodePath = r.getKey();
+                    DiskScanner.DiskFile df = (DiskScanner.DiskFile) r.getValue()[0];
+                    Prefetch pf = (Prefetch) r.getValue()[1];
+                    if (pf == null) pf = prefetch(nodePath, df, indexedFiles, false, null);
+                    try {
+                        progress.report("reconciling", processed[0], total, "files");
+                        processed[0]++;
+                        processedFiles = processed[0];
+                        processFile(nodePath, df, indexedFiles, pf, dirCache, processed[0], total);
+                    } catch (SQLException ex) {
+                        throw new SqlWrap(ex);
+                    }
+                    return true;
+                });
+        } catch (SqlWrap w) {
+            throw (SQLException) w.getCause();
+        } catch (lynxindex.CancelledException ce) {
+            if (!cancel.isCancelled()) throw ce;
+            cancelled = true;
+        }
+    }
+
+    /** The database half of one file: commit node, hash and chunks, then grep index and elements. Calling thread only. */
+    private void processFile(String nodePath, DiskScanner.DiskFile df, Map<String, Nodes.Entry> indexedFiles,
+                             Prefetch pf, Map<String, Long> dirCache, int processed, int total) throws SQLException {
+        Path filePath = df.path();
+        long fileSize = df.size();
+        long mtime = df.mtime();
+        Nodes.Entry existing = indexedFiles.get(nodePath);
+        if (pf.unchanged()) {
+            unchanged++;
+            return;
+        }
+        if (pf.readError() != null) {
+            console.printError("Cannot read " + filePath + ": " + pf.readError().getMessage());
+            // Record error state so this file is visible in status --details counts
+            recordErrorState(filePath, nodePath, fileSize, mtime, dirCache);
+            return;
+        }
+        final byte[] rawBytes = pf.rawBytes();
+        final String content = pf.content();
+        final long crcValue = pf.crc();
+
+        // Content-change decision — (size, crc) as identity
+        // NULL stored hash → treat as unknown → re-chunk (safe default)
+        boolean isNew = (existing == null);
+        boolean contentChanged = isNew
+            || existing.hash() == null
+            || !Long.valueOf(fileSize).equals(existing.sizeBytes())
+            || existing.hash() != crcValue;
+
+        String filename = filePath.getFileName().toString();
+
+        // statusHolder: 0=unchanged, 1=added, 2=content-updated, 3=metadata-only
+        final int[] statusHolder = {0};
+        final long[] nodeIdHolder = {-1};
+        RefreshDb.gatedTransaction(checkpoint, () -> {
+            long parentId = RefreshDb.ensureDirChain(nodes, proj.id(), proj.rootNodeId(), nodePath, dirCache);
+
+            if (!contentChanged) {
+                // Metadata-only: cheap UPDATE parent_id + mtime, no re-chunk
+                nodes.updateMetadataOnly(existing.id(), parentId, mtime);
+                statusHolder[0] = 3;
+                return;
+            }
+
+            // New file or content changed: upsert node, store hash, re-chunk
+            Nodes.UpsertResult result = nodes.addOrUpdate(
+                proj.id(), parentId, Nodes.TYPE_FILE, nodePath, fileSize, mtime);
+            long nodeId = result.entry().id();
+            nodeIdHolder[0] = nodeId;
+            nodes.setHash(nodeId, crcValue);
+
+            statusHolder[0] = (result.status() == Nodes.UpsertStatus.INSERTED) ? 1 : 2;
+
+            // Maintain nodes_fts
+            nodesFts.upsert(nodeId, filename, nodePath);
+
+            // Re-chunk in place: existing chunk rows keep their ids, so the matching
+            // Meili documents are overwritten by the push below rather than having to
+            // be deleted first. Only rows the new chunking no longer needs are dropped.
+            List<Chunker.Chunk> pieces = pf.pieces();
+            if (pieces == null) {
+                pieces = chunker.chunk(content);
+            }
+            Chunks.ReplaceResult replaced = chunks.replaceForNode(nodeId, pieces);
+            orphanChunkIds.addAll(replaced.droppedIds());
+
+            // Mark indexed: boundary is SQLite chunks written (Meili is rebuildable)
+            nodes.setState(nodeId, Nodes.STATE_INDEXED);
+        });
+
+        switch (statusHolder[0]) {
+            case 1 -> { added++; changedNodePaths.add(nodePath); }
+            case 2 -> { updated++; changedNodePaths.add(nodePath); }
+            case 3 -> metadataOnly++;
+        }
+        // Grep index (#3023): the raw bytes are in memory already (no second read); after the commit, never for metadata-only.
+        // The triggers on nodes listed the file in grep_index_pending in that transaction; the flush after the run clears it.
+        if (grepIndex != null && (statusHolder[0] == 1 || statusHolder[0] == 2)) {
+            grepIndex.add(nodeIdHolder[0], crcValue, fileSize, nodePath, rawBytes);
+        }
+        // Elements (#2401): only after the chunk transaction committed, never for metadata-only.
+        if (statusHolder[0] == 1 || statusHolder[0] == 2) {
+            elementHandled.add(nodeIdHolder[0]);
+            indexElements(nodeIdHolder[0], nodePath, TextFileReader.toUtf8(rawBytes), pf.pre());
+        }
+        progress.tick(String.format("%d/%d files — added=%d updated=%d meta_only=%d unchanged=%d%s",
+            processed, total, added, updated, metadataOnly, unchanged, elementCounts()));
     }
 
     /** Skipped files whose node was written or changed in this run (ticket 2720). */
@@ -337,7 +446,7 @@ public final class Reconciler {
      * Runs the element indexer for one added or changed file. A failure is logged once and counted;
      * it never fails the refresh and never touches the chunks (already committed).
      */
-    private void indexElements(long nodeId, String nodePath, byte[] rawBytes) throws SQLException {
+    private void indexElements(long nodeId, String nodePath, byte[] rawBytes, ElementIndexer.Pre pre) throws SQLException {
         if (elementIndexer == null) return;
         // Guard: the indexer opens its own transactions and must never run inside one.
         if (Database.isTransactionOpen()) {
@@ -345,7 +454,7 @@ public final class Reconciler {
         }
         elementIndexCalls++;
         try {
-            ElementIndexer.Result r = elementIndexer.indexFile(nodeId, nodePath, rawBytes);
+            ElementIndexer.Result r = elementIndexer.indexFile(nodeId, nodePath, rawBytes, pre);
             if (r instanceof ElementIndexer.Indexed ok) {
                 elementFilesParsed++;
                 elementsWritten += ok.count();
@@ -434,7 +543,7 @@ public final class Reconciler {
                 LOG.warning("Element backfill cannot read " + node.path() + ": " + ex.getMessage());
                 continue;
             }
-            indexElements(node.id(), node.path(), raw);
+            indexElements(node.id(), node.path(), raw, null);
         }
         progress.step(String.format("Elements backfill done: %d file(s)%s", toParse.size(), elementCounts()));
     }

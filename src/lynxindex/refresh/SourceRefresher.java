@@ -237,6 +237,7 @@ public final class SourceRefresher {
             ? lynxindex.parsing.ElementIndexer.fromConfig(cli.getConfig(), checkpoint) : null; // #2452: parse worker per refresh
         Reconciler rec = new Reconciler(nodes, chunks, nodesFts, proj, console, progress, checkpoint, elementIndexer);
         rec.setGrepIndex(grepIndex);
+        rec.setParallel(Reconciler.effectiveParallel(cli.getConfig(), Runtime.getRuntime().availableProcessors()));
         try {
             rec.convertCrashMarkers(); // #2451: before the per-file hook and the backfill
             rec.reconcile(diskFiles, indexedFiles);
